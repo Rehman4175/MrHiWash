@@ -173,6 +173,7 @@ async function handleScheduled(env) {
     dry_run: dryRun,
     duration_minutes: "18",
     max_devices: "0",
+    speed: "fast",
   });
   await setVariable(env, "WASHCALL_LAST_AUTO_DISPATCH", now.toISOString());
   console.log("SCHEDULED_DISPATCH_OK dry_run=" + dryRun + " interval=" + minutes);
@@ -190,6 +191,7 @@ async function handleStart(request, env) {
   const dryRun = body.dry_run === true || String(body.dry_run).toLowerCase() === "true";
   const maxDevices = clampInt(body.max_devices, 0, 1000, 0);
   const durationMinutes = clampFloat(body.duration_minutes, 0, 18, 18);
+  const speed = body.speed === "normal" ? "normal" : "fast";
   const config = repoConfig(env);
 
   try {
@@ -198,6 +200,7 @@ async function handleStart(request, env) {
       dry_run: String(dryRun),
       duration_minutes: String(durationMinutes),
       max_devices: String(maxDevices),
+      speed: speed,
     });
 
     return jsonResponse({
@@ -207,6 +210,7 @@ async function handleStart(request, env) {
       dry_run: dryRun,
       max_devices: maxDevices,
       duration_minutes: durationMinutes,
+      speed: speed,
       runs_url: "https://github.com/" + config.repo + "/actions",
     });
   } catch (err) {
@@ -435,7 +439,8 @@ pre#terminal .ok{color:var(--green)}pre#terminal .warn{color:var(--amber)}pre#te
 </div>
 <div class="row" style="margin-top:10px">
 <div><label>Duration minutes</label><input id="duration" type="number" min="0" max="18" value="18"></div>
-<div style="grid-column:span 2;display:flex;gap:10px;align-items:end">
+<div><label style="display:flex;align-items:center;gap:8px"><input id="fastMode" type="checkbox" checked> Fast mode (recommended)</label></div>
+<div style="display:flex;gap:10px;align-items:end">
 <button id="btnStart" style="margin-top:0">START</button>
 <button id="btnSafe" class="secondary" style="margin-top:0">SAFE DRY RUN</button>
 <button id="btnRefresh" class="secondary" style="margin-top:0">REFRESH</button>
@@ -521,14 +526,15 @@ function collect(safe){
     mode: document.getElementById("mode").value,
     dry_run: safe ? "true" : document.getElementById("dry").value,
     max_devices: document.getElementById("maxDevices").value,
-    duration_minutes: document.getElementById("duration").value
+    duration_minutes: document.getElementById("duration").value,
+    speed: document.getElementById("fastMode").checked ? "fast" : "normal"
   };
 }
 
 async function start(safe){
   var payload = collect(safe);
   setMsg("Starting run...", "");
-  termLog("DISPATCH mode=" + payload.mode + " dry_run=" + payload.dry_run + " max_devices=" + payload.max_devices, "info");
+  termLog("DISPATCH mode=" + payload.mode + " dry_run=" + payload.dry_run + " max_devices=" + payload.max_devices + " speed=" + payload.speed, "info");
   try{
     var res = await fetch("/api/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     var data = await res.json();
@@ -537,8 +543,8 @@ async function start(safe){
       termLog("DISPATCH_FAILED " + data.message, "err");
       return;
     }
-    setMsg("STARTED · mode="+data.mode+" · dry_run="+data.dry_run+" · max_devices="+data.max_devices+". Refreshing status...", "ok");
-    termLog("DISPATCH_OK run queued on GitHub Actions", "ok");
+    setMsg("STARTED · mode="+data.mode+" · dry_run="+data.dry_run+" · max_devices="+data.max_devices+" · speed="+data.speed+". Refreshing status...", "ok");
+    termLog("DISPATCH_OK run queued on GitHub Actions speed=" + data.speed, "ok");
     setTimeout(refresh, 2500);
   }catch(err){
     setMsg("ERROR: "+err.message, "err");

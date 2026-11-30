@@ -73,16 +73,26 @@ DEFAULT_CONFIG = {
     "state_filter": "Faulted",
     "show_browser": False,
     "dry_run": False,
-    "delay_ms": 150,
+    "fast_mode": True,
+    "delay_ms": 30,
     "retry_count": 2,
-    "retry_delay_ms": 400,
+    "retry_delay_ms": 120,
     "summary_every": 50,
     "max_devices": 0,
     "auto_interval_minutes": 1.0,
-    "empty_wait_ms": 60000,
+    "empty_wait_ms": 10000,
     "stop_on_error": False,
     "web_port": 8765,
     "web_token": "",
+    "element_wait_s": 6.0,
+    "login_wait_s": 12.0,
+    "page_load_timeout_s": 25.0,
+    "overlay_wait_s": 1.2,
+    "row_wait_s": 1.2,
+    "page_wait_s": 1.2,
+    "modal_wait_s": 4.0,
+    "confirm_wait_s": 3.0,
+    "dialog_close_wait_s": 0.8,
 }
 
 # Colors are tuned for the dark terminal background.
@@ -169,6 +179,41 @@ def as_bool(value) -> bool:
     return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
+# Fast mode keeps every safety check but shortens the waits. The caps below are
+# applied on top of saved values, so an existing config.json cannot keep the tool
+# slow after this update. Set fast_mode=false to use the saved values as-is.
+FAST_LIMITS = {
+    "delay_ms": 30,
+    "retry_delay_ms": 120,
+    "empty_wait_ms": 10000,
+    "element_wait_s": 6.0,
+    "login_wait_s": 12.0,
+    "page_load_timeout_s": 25.0,
+    "overlay_wait_s": 1.2,
+    "row_wait_s": 1.2,
+    "page_wait_s": 1.2,
+    "modal_wait_s": 4.0,
+    "confirm_wait_s": 3.0,
+    "dialog_close_wait_s": 0.8,
+}
+
+
+def apply_speed_profile(cfg: dict) -> dict:
+    """Return a config copy with fast-mode caps applied when enabled."""
+    result = dict(cfg)
+    if not as_bool(result.get("fast_mode", True)):
+        return result
+    for key, limit in FAST_LIMITS.items():
+        try:
+            value = float(result.get(key, limit))
+        except (TypeError, ValueError):
+            value = float(limit)
+        if not (value >= 0):
+            value = float(limit)
+        result[key] = min(value, float(limit))
+    return result
+
+
 def safe_filename(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", text)[:80]
 
@@ -212,7 +257,7 @@ class ResetAutomation:
     )
 
     def __init__(self, cfg: dict, emit, stop_event: threading.Event):
-        self.cfg = cfg
+        self.cfg = apply_speed_profile(cfg)
         self.emit = emit
         self.stop_event = stop_event
         self.driver = None
@@ -384,7 +429,8 @@ class ResetAutomation:
             opts.add_argument("--disable-dev-shm-usage")
         self.driver = webdriver.Chrome(options=opts)
         ResetAutomation._shared_driver = self.driver
-        self.driver.set_page_load_timeout(45)
+        page_timeout = float(self.cfg.get("page_load_timeout_s", 25.0) or 25.0)
+        self.driver.set_page_load_timeout(max(1.0, page_timeout))
         self.log("Chrome ready.", "OK")
 
     def ensure_browser_stop_clear(self) -> None:
@@ -419,7 +465,8 @@ class ResetAutomation:
         self.log("Opening login page: %s" % self.cfg["login_url"], "STEP")
         self.navigate(self.cfg["login_url"])
 
-        wait = WebDriverWait(d, 20, poll_frequency=0.2)
+        element_wait = float(self.cfg.get("element_wait_s", 6.0) or 6.0)
+        wait = WebDriverWait(d, max(1.0, element_wait), poll_frequency=0.1)
         user_input = wait.until(lambda drv: drv.find_element(By.ID, "j_username"))
         self.ensure_browser()
 
@@ -475,7 +522,8 @@ class ResetAutomation:
         d.find_element(By.ID, "login_buttom").click()
 
         try:
-            WebDriverWait(d, 30, poll_frequency=0.2).until(
+            login_wait = float(self.cfg.get("login_wait_s", 12.0) or 12.0)
+            WebDriverWait(d, max(1.0, login_wait), poll_frequency=0.1).until(
                 lambda drv: (
                     "/login/" not in drv.current_url
                     and "login.do" not in drv.current_url
@@ -507,7 +555,8 @@ class ResetAutomation:
         self.log("Opening Device Management page...", "STEP")
         self.navigate(self.cfg["device_url"])
 
-        wait = WebDriverWait(d, 20, poll_frequency=0.2)
+        element_wait = float(self.cfg.get("element_wait_s", 6.0) or 6.0)
+        wait = WebDriverWait(d, max(1.0, element_wait), poll_frequency=0.1)
         wait.until(
             lambda drv: drv.find_element(By.ID, "btnSearch")
             if drv.find_elements(By.ID, "btnSearch")
@@ -573,11 +622,9 @@ class ResetAutomation:
 
         self.log("Clicking Search (#btnSearch)...", "STEP")
         self.safe_click_css("#btnSearch", fallback_texts=["Search", "Search "])
-        # Give the site a moment to insert its loading overlay before polling.
-        time.sleep(0.1)
-
-        # Wait for the block overlay and table render instead of a fixed sleep.
-        deadline = time.time() + 4.0
+        # Poll the site render directly; no fixed sleep is needed.
+        overlay_wait = float(self.cfg.get("overlay_wait_s", 1.2) or 1.2)
+        deadline = time.time() + overlay_wait
         while time.time() < deadline:
             if self.check_stop():
                 return
@@ -585,7 +632,7 @@ class ResetAutomation:
             overlays = self.js("return document.querySelectorAll('.blockOverlay').length;")
             if ready and not overlays:
                 break
-            time.sleep(0.05)
+            time.sleep(0.02)
 
         self.ensure_browser()
         if "/login/" in d.current_url or "login.do" in d.current_url:
@@ -597,7 +644,8 @@ class ResetAutomation:
     def safe_click_css(self, css: str, fallback_texts=None) -> bool:
         d = self.driver
         try:
-            el = WebDriverWait(d, 8, poll_frequency=0.1).until(
+            element_wait = float(self.cfg.get("element_wait_s", 6.0) or 6.0)
+            el = WebDriverWait(d, max(1.0, element_wait), poll_frequency=0.1).until(
                 lambda drv: drv.find_element(By.CSS_SELECTOR, css)
             )
             self.safe_click(el)
@@ -801,9 +849,11 @@ class ResetAutomation:
         )
         return dialogs or []
 
-    def wait_for_reset_modal(self, timeout: float = 10.0) -> dict | None:
+    def wait_for_reset_modal(self, timeout: float | None = None) -> dict | None:
         """Wait for the reset modal and return its tagged info."""
-        deadline = time.time() + timeout
+        if timeout is None:
+            timeout = float(self.cfg.get("modal_wait_s", 4.0) or 4.0)
+        deadline = time.time() + max(0.1, timeout)
         while time.time() < deadline:
             if self.check_stop():
                 return None
@@ -813,7 +863,7 @@ class ResetAutomation:
                 has_reset = "reset device state" in text or "device name" in text
                 if has_save and has_reset:
                     return dialog
-            time.sleep(0.05)
+            time.sleep(0.02)
         return None
 
     @staticmethod
@@ -851,9 +901,11 @@ class ResetAutomation:
         )
         return result or {"ok": False, "error": "Save Changes click returned no result"}
 
-    def handle_confirm_dialog(self, timeout: float = 8.0) -> dict:
+    def handle_confirm_dialog(self, timeout: float | None = None) -> dict:
         """Accept the native or layui confirmation dialog."""
-        deadline = time.time() + timeout
+        if timeout is None:
+            timeout = float(self.cfg.get("confirm_wait_s", 3.0) or 3.0)
+        deadline = time.time() + max(0.1, timeout)
         native_checked = False
         while time.time() < deadline:
             if self.check_stop():
@@ -894,11 +946,13 @@ class ResetAutomation:
                 if clicked:
                     self.log("Confirmation accepted with OK.", "INFO")
                     return {"ok": True, "method": "confirm dialog"}
-            time.sleep(0.05)
+            time.sleep(0.02)
         return {"ok": False, "error": "Confirmation dialog was not found"}
 
-    def wait_for_dialogs_closed(self, timeout: float = 3.0) -> bool:
-        deadline = time.time() + timeout
+    def wait_for_dialogs_closed(self, timeout: float | None = None) -> bool:
+        if timeout is None:
+            timeout = float(self.cfg.get("dialog_close_wait_s", 0.8) or 0.8)
+        deadline = time.time() + max(0.0, timeout)
         while time.time() < deadline:
             if self.check_stop():
                 return False
@@ -909,7 +963,7 @@ class ResetAutomation:
                     active.append(dialog)
             if not active:
                 return True
-            time.sleep(0.05)
+            time.sleep(0.02)
         return False
 
     # ----------------------------------------------------------- reset flow
@@ -1142,9 +1196,11 @@ class ResetAutomation:
             }
         return result
 
-    def wait_for_rows(self, timeout: float = 3.0) -> list[dict]:
+    def wait_for_rows(self, timeout: float | None = None) -> list[dict]:
         """Wait briefly for a slow table render, but never for an empty list."""
-        deadline = time.monotonic() + timeout
+        if timeout is None:
+            timeout = float(self.cfg.get("row_wait_s", 1.2) or 1.2)
+        deadline = time.monotonic() + max(0.0, timeout)
         while True:
             if self.check_stop():
                 return []
@@ -1156,7 +1212,7 @@ class ResetAutomation:
                 return []
             if time.monotonic() >= deadline:
                 return []
-            time.sleep(0.1)
+            time.sleep(0.05)
 
     def next_page(self) -> bool:
         """Move only when the site says another page with data exists."""
@@ -1196,7 +1252,8 @@ class ResetAutomation:
         if not result or not result.get("ok"):
             return False
 
-        deadline = time.time() + 3.0
+        page_wait = float(self.cfg.get("page_wait_s", 1.2) or 1.2)
+        deadline = time.time() + max(0.0, page_wait)
         advanced = False
         new_state = state
         while time.time() < deadline:
@@ -1220,7 +1277,7 @@ class ResetAutomation:
             )
             if current != before:
                 break
-            time.sleep(0.05)
+            time.sleep(0.02)
 
         if advanced:
             self.page_no = max(self.page_no + 1, int(new_state.get("page", 1)))
@@ -1465,6 +1522,15 @@ class ResetAutomation:
                 "VISIBLE (Show Browser is ticked)"
                 if as_bool(self.cfg.get("show_browser"))
                 else "hidden background mode (Show Browser is off)"
+            ),
+            "INFO",
+        )
+        self.log(
+            "Speed profile: %s"
+            % (
+                "FAST (short waits, same safety checks)"
+                if as_bool(self.cfg.get("fast_mode", True))
+                else "NORMAL (saved waits)"
             ),
             "INFO",
         )
@@ -2063,6 +2129,7 @@ class App:
         self.var_device_url = tk.StringVar()
         self.var_show_browser = tk.BooleanVar()
         self.var_dry = tk.BooleanVar()
+        self.var_fast = tk.BooleanVar()
         self.var_stop_err = tk.BooleanVar()
         self.var_delay = tk.IntVar()
         self.var_retry = tk.IntVar()
@@ -2114,6 +2181,7 @@ class App:
         flag_items = [
             ("Show Browser", self.var_show_browser),
             ("Dry run", self.var_dry),
+            ("Fast mode (recommended)", self.var_fast),
             ("Stop on repeated failure", self.var_stop_err),
         ]
         for i, (text, var) in enumerate(flag_items):
@@ -2238,6 +2306,7 @@ class App:
         self.var_device_url.set(str(c.get("device_url", "")))
         self.var_show_browser.set(as_bool(c.get("show_browser")))
         self.var_dry.set(as_bool(c.get("dry_run")))
+        self.var_fast.set(as_bool(c.get("fast_mode", True)))
         self.var_stop_err.set(as_bool(c.get("stop_on_error")))
         self.var_delay.set(int(c.get("delay_ms", 150) or 0))
         self.var_retry.set(int(c.get("retry_count", 2) or 0))
@@ -2258,6 +2327,7 @@ class App:
                 "device_url": self.var_device_url.get().strip(),
                 "show_browser": self.var_show_browser.get(),
                 "dry_run": self.var_dry.get(),
+                "fast_mode": self.var_fast.get(),
                 "stop_on_error": self.var_stop_err.get(),
                 "delay_ms": int(self.var_delay.get() or 0),
                 "retry_count": int(self.var_retry.get() or 0),

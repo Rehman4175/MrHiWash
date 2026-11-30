@@ -31,6 +31,14 @@ on:
         description: "0 = all devices; use 1 for a limited live test"
         required: false
         default: "0"
+      speed:
+        description: "fast = shorter waits; normal = saved waits"
+        required: false
+        default: "fast"
+        type: choice
+        options:
+          - fast
+          - normal
   # Automatic scheduling is handled by the Cloudflare Worker cron, which checks
   # every minute and respects the interval chosen on the control page.
 
@@ -46,6 +54,7 @@ env:
   DRY_RUN: ${{ github.event.inputs.dry_run || vars.WASHCALL_DRY_RUN || 'true' }}
   DURATION_MINUTES: ${{ github.event.inputs.duration_minutes || '18' }}
   MAX_DEVICES: ${{ github.event.inputs.max_devices || '0' }}
+  SPEED_MODE: ${{ github.event.inputs.speed || 'fast' }}
   AUTO_INTERVAL_MINUTES: ${{ vars.WASHCALL_AUTO_INTERVAL_MINUTES || '1.0' }}
 
 jobs:
@@ -89,6 +98,7 @@ jobs:
           cfg["password"] = os.environ["WASHCALL_PASSWORD"]
           cfg["web_token"] = os.environ.get("WASHCALL_WEB_TOKEN", "").strip()
           cfg["show_browser"] = False
+          cfg["fast_mode"] = as_bool(os.environ.get("SPEED_MODE", "fast"))
           cfg["dry_run"] = as_bool(os.environ.get("DRY_RUN", "true"))
           try:
               cfg["max_devices"] = max(0, int(os.environ.get("MAX_DEVICES", "0") or 0))
@@ -104,7 +114,10 @@ jobs:
           with open("config.json", "w", encoding="utf-8") as fh:
               json.dump(cfg, fh, indent=2, ensure_ascii=False)
 
-          print("CONFIG_READY dry_run=%s max_devices=%s" % (cfg["dry_run"], cfg["max_devices"]))
+          print(
+              "CONFIG_READY dry_run=%s max_devices=%s speed=%s"
+              % (cfg["dry_run"], cfg["max_devices"], os.environ.get("SPEED_MODE", "fast"))
+          )
           PY
 
       - name: Run headless automation
@@ -114,7 +127,8 @@ jobs:
             --dry-run "$DRY_RUN" \
             --max-devices "$MAX_DEVICES" \
             --auto-interval-minutes "$AUTO_INTERVAL_MINUTES" \
-            --duration-minutes "$DURATION_MINUTES"
+            --duration-minutes "$DURATION_MINUTES" \
+            --speed "$SPEED_MODE"
 
       - name: Upload logs and entry records
         if: always()

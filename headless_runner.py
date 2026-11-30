@@ -113,6 +113,12 @@ def parse_args(argv=None) -> argparse.Namespace:
         default=0.0,
         help="Gracefully stop after N minutes (0 = no timer)",
     )
+    parser.add_argument(
+        "--speed",
+        choices=("fast", "normal"),
+        default="fast",
+        help="fast = short waits and quick dialog checks; normal = saved waits",
+    )
     return parser.parse_args(argv)
 
 
@@ -125,16 +131,19 @@ def build_config(args: argparse.Namespace) -> dict:
     if args.auto_interval_minutes is not None:
         cfg["auto_interval_minutes"] = max(0.0, float(args.auto_interval_minutes))
 
+    cfg["fast_mode"] = args.speed == "fast"
+
     # GitHub-hosted runners have no desktop session. Always stay hidden there.
     cfg["show_browser"] = False
 
     print(
-        "RUN_CONFIG mode=%s dry_run=%s max_devices=%s auto_interval_minutes=%s"
+        "RUN_CONFIG mode=%s dry_run=%s max_devices=%s auto_interval_minutes=%s speed=%s"
         % (
             args.mode,
             cfg["dry_run"],
             cfg["max_devices"],
             cfg["auto_interval_minutes"],
+            args.speed,
         ),
         flush=True,
     )

@@ -36,6 +36,7 @@ import washcall_reset_tool as core
 OPTION_KEYS = (
     "state_filter",
     "show_browser",
+    "fast_mode",
     "delay_ms",
     "retry_count",
     "retry_delay_ms",
@@ -58,7 +59,7 @@ INT_KEYS = (
 
 FLOAT_KEYS = ("auto_interval_minutes",)
 
-BOOL_KEYS = ("show_browser", "stop_on_error", "dry_run")
+BOOL_KEYS = ("show_browser", "fast_mode", "stop_on_error", "dry_run")
 
 
 def ensure_token(cfg: dict) -> tuple[dict, str]:
@@ -367,6 +368,7 @@ HTML = r"""<!doctype html>
       <div class="checks">
         <label class="check"><input id="showBrowser" type="checkbox"> Show Browser</label>
         <label class="check"><input id="dry" type="checkbox"> Dry run</label>
+        <label class="check"><input id="fastMode" type="checkbox"> Fast mode</label>
         <label class="check"><input id="stopErr" type="checkbox"> Stop on repeated failure</label>
       </div>
       <div class="note">Show Browser off = hidden background, no popups. Tick it only when you want to watch Chrome on this machine.</div>
@@ -428,6 +430,7 @@ function applyOptions(o) {
   $('emptyWait').value = o.empty_wait_ms ?? 60000;
   $('showBrowser').checked = !!o.show_browser;
   $('dry').checked = !!o.dry_run;
+  $('fastMode').checked = o.fast_mode !== false;
   $('stopErr').checked = !!o.stop_on_error;
 }
 
@@ -443,6 +446,7 @@ function collectOptions() {
     empty_wait_ms: $('emptyWait').value,
     show_browser: $('showBrowser').checked,
     dry_run: $('dry').checked,
+    fast_mode: $('fastMode').checked,
     stop_on_error: $('stopErr').checked
   };
 }

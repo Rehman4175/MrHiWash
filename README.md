@@ -7,8 +7,9 @@
 This page opens the tool directly. Use `START` for a manual run, `SAFE DRY RUN`
 for a safe listing, and `AUTO ON` / `AUTO OFF` to control scheduled auto. The
 interval is changeable on the page (default 20 minutes, up to 1 hour or more).
-No laptop or separate app is needed. The GitHub token stays server-side in the
-Cloudflare Worker.
+`FAST MODE` is ticked by default to shorten waits while keeping the same safety
+checks. No laptop or separate app is needed. The GitHub token stays server-side
+in the Cloudflare Worker.
 
 Selenium-based tool for the MrHiWash / Haier WashCall platform. It signs in,
 filters devices by state (default: `Faulted`) and resets each matching device:

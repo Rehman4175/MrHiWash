@@ -6,6 +6,8 @@ Live URL: https://washcall-control.washcall.workers.dev
 This is the single public link. It opens like a small version of the Python tool:
 
   START            Manual one-pass run or repeat cycles inside one run.
+                   FAST MODE is ticked by default and passes speed=fast to the
+                   workflow, shortening waits without changing safety checks.
   SAFE DRY RUN     Starts with dry_run=true regardless of the dropdown.
   REFRESH          Shows the latest GitHub Actions runs.
   TERMINAL         Dark console panel with timestamped control events.

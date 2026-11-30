@@ -54,7 +54,9 @@ async function call(path, options) {
 const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 assert.equal((await call('/api/health')).data.ok, true);
-assert.equal((await call('/api/start', post({ mode: 'manual', dry_run: 'false', max_devices: '1' }))).data.dry_run, false);
+const startResult = await call('/api/start', post({ mode: 'manual', dry_run: 'false', max_devices: '1' }));
+assert.equal(startResult.data.dry_run, false);
+assert.equal(startResult.data.speed, 'fast');
 assert.equal((await call('/api/status')).data.runs.length, 1);
 assert.equal((await call('/api/auto', post({ dry_run: false }))).data.dry_run, 'false');
 assert.equal(vars.WASHCALL_DRY_RUN, 'false');
@@ -78,5 +80,6 @@ const html = await (await worker.fetch(new Request('https://worker.example/'), e
 assert.ok(html.includes('TERMINAL'));
 assert.ok(html.includes('1 hour'));
 assert.ok(html.includes('SAVE INTERVAL'));
+assert.ok(html.includes('Fast mode (recommended)'));
 
 console.log('WORKER_SCHEDULE_TERMINAL_TEST_OK', dispatchCount);
