@@ -129,9 +129,9 @@ def ensure_workers_subdomain() -> str:
 def wrangler(args, input_text=None) -> subprocess.CompletedProcess:
     command = ["cmd", "/c", "npx.cmd", "--yes", "wrangler@latest"] + args
     env = dict(os.environ)
-    cloudflare_token = saved_cloudflare_token()
-    if cloudflare_token:
-        env["CLOUDFLARE_API_TOKEN"] = cloudflare_token
+    # Do not copy Wrangler's saved OAuth session into CLOUDFLARE_API_TOKEN.
+    # Wrangler then treats it as a restricted API token and rejects it.
+    # If the user intentionally set CLOUDFLARE_API_TOKEN, it is already here.
     env["WRANGLER_SEND_METRICS"] = "false"
     return subprocess.run(
         command,
