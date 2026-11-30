@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WashCall Control Center</title>
+  <style>
+    :root {
+      --bg: #0b1016;
+      --panel: #131b25;
+      --panel2: #0f1620;
+      --line: #26364a;
+      --text: #e8eef5;
+      --muted: #8ea3b8;
+      --cyan: #29c7c9;
+      --green: #39d98a;
+      --amber: #f5b942;
+      --red: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 20% 0%, #14243a 0, var(--bg) 45%);
+      color: var(--text);
+      font-family: Consolas, "Courier New", monospace;
+      min-height: 100vh;
+      padding: 18px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    header {
+      background: linear-gradient(135deg, #14243a, #0f1823);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: .5px; }
+    .sub { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .badge {
+      display: inline-block; margin-top: 12px; padding: 5px 10px;
+      border: 1px solid #2c6b5a; border-radius: 999px;
+      color: var(--green); font-size: 12px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--cyan); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+    a.btn {
+      display: block; text-decoration: none; text-align: center;
+      padding: 14px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--panel2);
+      color: var(--text); font-weight: bold; font-size: 14px;
+    }
+    a.btn:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    a.primary { border-color: #2c6b5a; color: var(--green); }
+    a.warn { border-color: #6b5a2c; color: var(--amber); }
+    a.log { border-color: #2c4f6b; color: #8fd3ff; }
+    ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    code { color: var(--cyan); }
+    .foot { color: var(--muted); font-size: 12px; text-align: center; padding: 8px 0 20px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>WashCall Control Center</h1>
+      <div class="sub">
+        Online reset runs are powered by GitHub Actions in the public repository
+        <code>Rehman4175/MrHiWash</code>. No laptop needs to stay on.
+      </div>
+      <span class="badge">STATUS PAGE · NO CREDENTIALS HERE</span>
+    </header>
+
+    <div class="card">
+      <h2>START / OPEN WORKFLOW</h2>
+      <div class="grid">
+        <a class="btn primary" href="https://github.com/Rehman4175/MrHiWash/actions/workflows/washcall.yml">
+          1 · MANUAL RUN
+        </a>
+        <a class="btn log" href="https://github.com/Rehman4175/MrHiWash/actions">
+          2 · RUNS + ARTIFACTS
+        </a>
+        <a class="btn warn" href="https://github.com/Rehman4175/MrHiWash/settings/variables/actions">
+          3 · AUTO MODE SWITCH
+        </a>
+        <a class="btn" href="https://github.com/Rehman4175/MrHiWash/blob/main/GITHUB_ACTIONS.txt">
+          4 · FULL GUIDE
+        </a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>HOW TO RUN</h2>
+      <ol>
+        <li>Tap <strong>MANUAL RUN</strong>.</li>
+        <li>Tap <strong>Run workflow</strong> on the GitHub page.</li>
+        <li>First safe test: <code>mode=manual</code>, <code>dry_run=true</code>, <code>max_devices=1</code>.</li>
+        <li>Real limited test: <code>dry_run=false</code>, <code>max_devices=1</code>.</li>
+        <li>All devices: <code>max_devices=0</code>.</li>
+        <li>Tap <strong>RUNS + ARTIFACTS</strong> to download <code>entries_*.csv</code> and the run log.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>20-MINUTE AUTO</h2>
+      <ol>
+        <li>A scheduled run starts every 20 minutes.</li>
+        <li>It stays in dry-run mode while <code>WASHCALL_DRY_RUN=true</code>.</li>
+        <li>For real automatic resets, change that variable to <code>false</code> using the <strong>AUTO MODE SWITCH</strong> button.</li>
+        <li>To stop the schedule, disable the workflow in the Actions tab.</li>
+      </ol>
+    </div>
+
+    <div class="foot">WashCall Device Reset Tool · GitHub Actions control page</div>
+  </div>
+</body>
+</html>
