@@ -6,3 +6,5 @@ __pycache__/
 *.py[cod]
 .wcr_state.json
 WashCallResetTool_Portable.zip
+.dev.vars
+.wrangler/
