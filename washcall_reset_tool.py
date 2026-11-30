@@ -1647,7 +1647,12 @@ class ResetAutomation:
                         if self.check_stop():
                             break
                         if max_devices and self.processed >= max_devices:
-                            self.log("Device limit (%d) reached." % max_devices, "WARN")
+                            self.log(
+                                "Device limit (%d) reached. Only %d faulted device(s) "
+                                "were processed. Set Max devices to 0 to process all."
+                                % (max_devices, self.processed),
+                                "WARN",
+                            )
                             self.stop_event.set()
                             break
 
@@ -1744,11 +1749,17 @@ class ResetAutomation:
                         break
 
                 if self.check_stop():
-                    self.log(
-                        "STOP requested or device limit reached. Remaining devices "
-                        "were not processed.",
-                        "WARN",
-                    )
+                    if max_devices and self.processed >= max_devices:
+                        reason = (
+                            "Device limit (%d) reached; only %d faulted device(s) "
+                            "were processed. Set Max devices to 0 for all devices."
+                            % (max_devices, self.processed)
+                        )
+                    else:
+                        reason = (
+                            "STOP requested; remaining faulted devices were not processed."
+                        )
+                    self.log(reason, "WARN")
 
                 if auto:
                     self.summary(

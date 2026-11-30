@@ -435,7 +435,7 @@ pre#terminal .ok{color:var(--green)}pre#terminal .warn{color:var(--amber)}pre#te
 <div class="row">
 <div><label>Mode</label><select id="mode"><option value="manual">Manual - one pass</option><option value="auto">Auto - repeat cycles</option></select></div>
 <div><label>Dry run</label><select id="dry"><option value="true">true - safe test</option><option value="false">false - real reset</option></select></div>
-<div><label>Max devices</label><input id="maxDevices" type="number" min="0" value="1"></div>
+<div><label>Max devices (0 = all)</label><input id="maxDevices" type="number" min="0" value="0"></div>
 </div>
 <div class="row" style="margin-top:10px">
 <div><label>Duration minutes</label><input id="duration" type="number" min="0" max="18" value="18"></div>

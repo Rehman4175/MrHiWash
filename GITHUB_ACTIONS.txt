@@ -64,8 +64,8 @@ DAILY USE
 1. Open the single link on phone or PC. Leave FAST MODE ticked for a quick run.
 2. Tap SAFE DRY RUN first. The TERMINAL shows dispatch and run status.
 3. Tap LOAD RUN LOG to see the real run log inside the page.
-4. Tap START with dry_run=false and max_devices=1 for a small live test.
-5. Check artifacts in the RUNS table, then use max_devices=0 for all devices.
+4. Max devices is 0 by default, which processes all Faulted devices. Use 1 only
+   for a small live test. Check artifacts in the RUNS table before a bigger run.
 6. For automatic runs, set the interval and tap AUTO ON for real resets, or
    AUTO OFF to keep scheduled runs in safe dry-run mode.
 7. Changing the interval restarts the countdown from that moment.

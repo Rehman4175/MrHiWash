@@ -81,5 +81,7 @@ assert.ok(html.includes('TERMINAL'));
 assert.ok(html.includes('1 hour'));
 assert.ok(html.includes('SAVE INTERVAL'));
 assert.ok(html.includes('Fast mode (recommended)'));
+assert.ok(html.includes('Max devices (0 = all)'));
+assert.ok(html.includes('id="maxDevices" type="number" min="0" value="0"'));
 
 console.log('WORKER_SCHEDULE_TERMINAL_TEST_OK', dispatchCount);
