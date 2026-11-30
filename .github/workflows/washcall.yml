@@ -1,4 +1,4 @@
-name: WashCall Reset - Manual or 20-min Auto
+name: WashCall Reset - Manual / Scheduled Auto
 
 # Keep this repository PUBLIC to use GitHub's free, unlimited standard Linux
 # runners. Private repositories only get the small monthly free allowance.
@@ -24,16 +24,15 @@ on:
           - "true"
           - "false"
       duration_minutes:
-        description: "Graceful stop after N minutes (18 = safe for 20-min schedule)"
+        description: "Graceful stop after N minutes (18 = safe for scheduled runs)"
         required: false
         default: "18"
       max_devices:
         description: "0 = all devices; use 1 for a limited live test"
         required: false
         default: "0"
-  schedule:
-    # UTC. Every 20 minutes. GitHub may delay scheduled runs a few minutes.
-    - cron: "*/20 * * * *"
+  # Automatic scheduling is handled by the Cloudflare Worker cron, which checks
+  # every minute and respects the interval chosen on the control page.
 
 concurrency:
   group: washcall-${{ github.event_name }}

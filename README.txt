@@ -41,17 +41,19 @@ Online use with GitHub Actions
 The zip also contains a no-GUI runner and a ready workflow:
 
   headless_runner.py               Runs the engine without a desktop window.
-  .github/workflows/washcall.yml   Manual run + automatic run every 20 minutes.
+  .github/workflows/washcall.yml   Manual workflow used by the scheduler.
+  cloudflare-worker/               Single link, terminal, and changeable interval.
   GITHUB_ACTIONS.txt               Full setup instructions.
 
 Upload the folder to a PUBLIC GitHub repository to use GitHub's free, unlimited
 Linux runners. Add WASHCALL_PHONE and WASHCALL_PASSWORD as repository Secrets;
 config.json is created from those Secrets during the run and is never committed.
-On the Actions tab you can run one pass manually, or let the schedule run every
-20 minutes. Logs and entry CSV files are downloadable as run artifacts.
+Open https://washcall-control.washcall.workers.dev for one-link control with a
+terminal and an auto interval you can change (default 20 minutes). Logs and
+entry CSV files are downloadable as run artifacts.
 
 Note: GitHub jobs have a hard limit of 6 hours and this workflow uses a 19-minute
-timeout to fit the 20-minute schedule. A GitHub job has no live STOP button;
+timeout to fit the shortest interval. A GitHub job has no live STOP button;
 cancel the run in the Actions tab if needed. For persistent live control use the
 VPS web remote instead (SERVER_SETUP.txt).
 

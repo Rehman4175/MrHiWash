@@ -73,9 +73,10 @@ Online GitHub Actions (optional)
 The zip contains headless_runner.py and .github/workflows/washcall.yml. Upload
 the folder to a PUBLIC GitHub repo (do not upload config.json), add repository
 Secrets WASHCALL_PHONE and WASHCALL_PASSWORD, then use Actions > Run workflow
-for a manual one-pass run. The included schedule runs every 20 minutes. Logs and
-CSV records are attached to each run as artifacts. See GITHUB_ACTIONS.txt for
-the full setup and safety notes.
+for a manual one-pass run. The ready Cloudflare Worker at
+https://washcall-control.washcall.workers.dev gives one link with START, a
+terminal, and a changeable auto interval. Logs and CSV records are attached to
+each run as artifacts. See GITHUB_ACTIONS.txt for full setup and safety notes.
 
 Launcher without installer
 --------------------------

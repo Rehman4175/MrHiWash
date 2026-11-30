@@ -7,3 +7,8 @@ workers_dev = true
 GITHUB_REPO = "Rehman4175/MrHiWash"
 WORKFLOW_FILE = "washcall.yml"
 REF = "main"
+
+[triggers]
+# The Worker checks every minute and dispatches only when the chosen interval
+# has elapsed. Change the interval from the page (5/10/20/60 minutes, etc.).
+crons = ["* * * * *"]

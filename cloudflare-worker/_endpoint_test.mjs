@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { strToU8, zipSync } from 'fflate';
+import worker from './worker.js';
+
+const vars = {
+  WASHCALL_DRY_RUN: 'true',
+  WASHCALL_SCHEDULE_MINUTES: '20',
+  WASHCALL_LAST_AUTO_DISPATCH: '',
+};
+let dispatchCount = 0;
+
+const logZip = new Uint8Array(zipSync({ '0_reset.txt': strToU8('[12:00:01] INFO start\n[12:00:02] OK done\n') }));
+
+globalThis.fetch = async (url, options = {}) => {
+  const target = String(url);
+  const method = options.method || 'GET';
+  const body = options.body ? JSON.parse(options.body) : {};
+
+  if (target.includes('/logs')) {
+    return new Response(logZip, { status: 200, headers: { 'Content-Type': 'application/zip' } });
+  }
+  if (target.includes('/actions/variables/')) {
+    const name = target.split('/actions/variables/')[1].split('?')[0];
+    if (method === 'GET') {
+      if (!(name in vars)) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      return new Response(JSON.stringify({ name, value: vars[name] }), { status: 200 });
+    }
+    if (method === 'PATCH') {
+      vars[name] = String(body.value ?? '');
+      return new Response('{}', { status: 200 });
+    }
+  }
+  if (target.includes('/actions/variables') && method === 'POST') {
+    vars[body.name] = String(body.value ?? '');
+    return new Response('{}', { status: 200 });
+  }
+  if (target.includes('/dispatches') && method === 'POST') {
+    dispatchCount += 1;
+    return new Response('{}', { status: 200 });
+  }
+  if (target.includes('/runs')) {
+    return new Response(JSON.stringify({ workflow_runs: [{ id: 42, status: 'completed', conclusion: 'success', display_title: 'title', created_at: 'now', html_url: 'https://example/run' }] }), { status: 200 });
+  }
+  return new Response('{}', { status: 200 });
+};
+
+const env = { GITHUB_TOKEN: 'TEST', GITHUB_REPO: 'Rehman4175/MrHiWash', WORKFLOW_FILE: 'washcall.yml', REF: 'main' };
+
+async function call(path, options) {
+  const res = await worker.fetch(new Request('https://worker.example' + path, options), env);
+  const text = await res.text();
+  return { status: res.status, data: JSON.parse(text) };
+}
+const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+assert.equal((await call('/api/health')).data.ok, true);
+assert.equal((await call('/api/start', post({ mode: 'manual', dry_run: 'false', max_devices: '1' }))).data.dry_run, false);
+assert.equal((await call('/api/status')).data.runs.length, 1);
+assert.equal((await call('/api/auto', post({ dry_run: false }))).data.dry_run, 'false');
+assert.equal(vars.WASHCALL_DRY_RUN, 'false');
+assert.equal((await call('/api/schedule', post({ minutes: 60 }))).data.minutes, 60);
+assert.equal(vars.WASHCALL_SCHEDULE_MINUTES, '60');
+assert.equal((await call('/api/log?run_id=42')).data.lines.length, 2);
+
+vars.WASHCALL_LAST_AUTO_DISPATCH = '';
+let scheduledPromise;
+worker.scheduled({}, env, { waitUntil: (p) => { scheduledPromise = p; } });
+await scheduledPromise;
+assert.equal(dispatchCount, 2, 'scheduled dispatch should fire when no last time exists');
+assert.ok(vars.WASHCALL_LAST_AUTO_DISPATCH);
+
+let secondPromise;
+worker.scheduled({}, env, { waitUntil: (p) => { secondPromise = p; } });
+await secondPromise;
+assert.equal(dispatchCount, 2, 'scheduled dispatch should skip before 60 minutes');
+
+const html = await (await worker.fetch(new Request('https://worker.example/'), env)).text();
+assert.ok(html.includes('TERMINAL'));
+assert.ok(html.includes('1 hour'));
+assert.ok(html.includes('SAVE INTERVAL'));
+
+console.log('WORKER_SCHEDULE_TERMINAL_TEST_OK', dispatchCount);

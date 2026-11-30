@@ -5,7 +5,8 @@
 **https://washcall-control.washcall.workers.dev**
 
 This page opens the tool directly. Use `START` for a manual run, `SAFE DRY RUN`
-for a safe listing, and `AUTO ON` / `AUTO OFF` to control the 20-minute schedule.
+for a safe listing, and `AUTO ON` / `AUTO OFF` to control scheduled auto. The
+interval is changeable on the page (default 20 minutes, up to 1 hour or more).
 No laptop or separate app is needed. The GitHub token stays server-side in the
 Cloudflare Worker.
 
@@ -29,11 +30,13 @@ run.bat          :: desktop GUI
 start_web.bat    :: phone web remote on the local network
 ```
 
-### 2. GitHub Actions online (manual + every 20 minutes)
+### 2. GitHub Actions online (manual + scheduled auto)
 See [GITHUB_ACTIONS.txt](GITHUB_ACTIONS.txt) for full setup.
 
 - `workflow_dispatch` → **Run workflow** for a manual one-pass run.
-- `schedule` → automatic run every 20 minutes (UTC).
+- Cloudflare Worker cron → scheduled runs at the interval chosen on the control
+  page (default 20 minutes). The Worker checks every minute and dispatches only
+  when the interval has elapsed.
 - `headless_runner.py` runs the same engine without Tkinter.
 
 This repository is public so GitHub's standard Linux runners are free.
@@ -59,7 +62,7 @@ Optional:
 
 - Start with `dry_run=true` and `max_devices=1`.
 - GitHub jobs are limited to 6 hours; this workflow uses a 19-minute timeout to
-  fit the 20-minute schedule.
+  fit the shortest scheduled interval.
 - There is no live STOP button on GitHub. Cancel the run in the Actions tab.
 - Logs and `logs/entries_*.csv` are attached to every run as artifacts.
 - Keep `config.json` private. It is excluded by `.gitignore`.
@@ -69,5 +72,5 @@ Optional:
 - `washcall_reset_tool.py` — desktop GUI and engine
 - `headless_runner.py` — GUI-free CLI runner
 - `web_app.py` — phone web remote
-- `.github/workflows/washcall.yml` — manual / 20-minute workflow
+- `.github/workflows/washcall.yml` — manual workflow used by the scheduler
 - `GITHUB_ACTIONS.txt` — complete online setup guide

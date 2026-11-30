@@ -1,5 +1,5 @@
-GitHub Actions - Online Manual / 20-Minute Auto Setup
-====================================================
+GitHub Actions - Online Manual / Scheduled Auto Setup
+=====================================================
 
 SINGLE LINK FOR PHONE / PC
 --------------------------
@@ -7,79 +7,84 @@ Open this URL directly, like an online version of the tool:
 
     https://washcall-control.washcall.workers.dev
 
-The page has START, SAFE DRY RUN, REFRESH, AUTO ON and AUTO OFF. It triggers the
-same GitHub Actions workflow below. The GitHub token is stored only as a
-Cloudflare Worker Secret and is never shown in the browser. The 20-minute
-schedule keeps the tool active 24x7, even when the page is closed.
+The page has START, SAFE DRY RUN, REFRESH, AUTO ON, AUTO OFF, a SAVE INTERVAL
+dropdown and a dark TERMINAL panel. It triggers the same GitHub Actions workflow
+below. The GitHub token is stored only as a Cloudflare Worker Secret and is never
+shown in the browser.
 
-This folder includes a GitHub Actions workflow and a GUI-free runner:
+The interval is changeable on the page: 5, 10, 15, 20, 30, 45 minutes, 1 hour,
+2 hours, or a custom value from 1 to 1440 minutes. Default is 20 minutes.
 
-  .github/workflows/washcall.yml   Scheduled/manual workflow
+WHAT IS INSTALLED
+-----------------
+  .github/workflows/washcall.yml   Manual workflow used by the scheduler
   headless_runner.py               Runs the same engine without Tkinter
+  cloudflare-worker/               Single-link page, API, cron and terminal
   .gitignore                       Keeps config.json, logs and debug out of Git
 
-The workflow gives you two ways to run online:
+TWO WAYS TO RUN
+---------------
+1. MANUAL - use START / SAFE DRY RUN on the single link, or click "Run workflow"
+   on GitHub. It performs one pass. Choose dry_run=true first for a safe listing,
+   then false for real resets.
+2. AUTO - the Cloudflare Worker cron checks every minute and dispatches a run
+   when the chosen interval has elapsed. Each run is a fresh virtual machine and
+   performs one pass. You can also select mode=auto on the page to repeat cycles
+   inside one 18-minute run.
 
-1. MANUAL - click "Run workflow" from GitHub on your phone or PC. It performs one
-   pass. Choose dry_run=true first for a safe listing, then false for real resets.
-2. AUTO - the included schedule runs every 20 minutes (UTC). Each scheduled run
-   is a fresh virtual machine and performs one pass. You can also select
-   mode=auto in "Run workflow" to repeat cycles inside one 18-minute run.
+GitHub-hosted jobs can run up to 6 hours, but this workflow uses a 19-minute
+timeout so it fits the shortest interval. Increase "timeout-minutes" in the
+workflow file if you want a longer manual auto-run.
 
-Important: GitHub-hosted jobs can run for a maximum of 6 hours, but this workflow
-uses a 19-minute timeout so it fits the 20-minute schedule. If you want a longer
-manual auto-run, increase "timeout-minutes" in the workflow file.
-
-Costs
+COSTS
 -----
 GitHub Actions standard Linux runners are FREE and UNLIMITED for PUBLIC
 repositories. Private repositories only get a small monthly free allowance
 ($12 included compute on GitHub Free, about 2,000 Linux minutes). Keep the repo
-public if you want 100% free GitHub usage.
+public for 100% free GitHub usage.
 
-Setup steps
------------
-1. Create a new PUBLIC repository on GitHub.
-2. Upload all files from this folder EXCEPT config.json (the portable zip already
-   excludes it). Make sure the hidden ".github" folder and its workflow file are
-   uploaded too.
-3. In the repo: Settings > Secrets and variables > Actions > New repository secret
-   Add these secrets (values are encrypted and never shown again):
-     WASHCALL_PHONE      10-digit phone / user ID
-     WASHCALL_PASSWORD   account password
-   Optional:
-     WASHCALL_WEB_TOKEN  only needed if you also run web_app.py somewhere
-4. Optional repository Variables:
-     WASHCALL_DRY_RUN                  true  (safe default) or false (real resets)
-     WASHCALL_AUTO_INTERVAL_MINUTES    1.0   (used only for mode=auto)
-5. Open the Actions tab, approve/enable the workflow, then open
-   "WashCall Reset - Manual or 20-min Auto".
-6. Tap "Run workflow" and choose:
-     mode: manual or auto
-     dry_run: true for test, false for real resets
-     duration_minutes: 18
-     max_devices: 0 for all devices, or 1 for a small live test
+FIRST-TIME SETUP ALREADY DONE
+-----------------------------
+Repository: https://github.com/Rehman4175/MrHiWash
+Secrets:    WASHCALL_PHONE, WASHCALL_PASSWORD
+Variables:  WASHCALL_DRY_RUN=true, WASHCALL_SCHEDULE_MINUTES=20
+Worker:     https://washcall-control.washcall.workers.dev
 
-Phone workflow
---------------
-Open the GitHub mobile web page for the repo > Actions > the workflow >
-"Run workflow". After the run finishes, open the run and download the artifact
-"washcall-run-N". It contains logs/run_*.log, logs/entries_*.csv and debug/.
+If you rebuild from scratch, add the two Secrets in GitHub, then run:
+  cd cloudflare-worker
+  cmd /c "npx.cmd wrangler login"
+  python deploy_from_git_token.py
 
-Safety notes
+DAILY USE
+---------
+1. Open the single link on phone or PC.
+2. Tap SAFE DRY RUN first. The TERMINAL shows dispatch and run status.
+3. Tap LOAD RUN LOG to see the real run log inside the page.
+4. Tap START with dry_run=false and max_devices=1 for a small live test.
+5. Check artifacts in the RUNS table, then use max_devices=0 for all devices.
+6. For automatic runs, set the interval and tap AUTO ON for real resets, or
+   AUTO OFF to keep scheduled runs in safe dry-run mode.
+7. Changing the interval restarts the countdown from that moment.
+
+TERMINAL
+--------
+The TERMINAL panel is the dark console-style area. It shows timestamped control
+events and run-status changes. LOAD RUN LOG appends the latest GitHub Actions
+log lines directly into it. CLEAR empties the panel.
+
+SAFETY NOTES
 ------------
 - Never commit config.json. The workflow creates it from Secrets during the run.
 - Secrets are masked in logs. The workflow never prints the password or token.
-- Scheduled runs may start a few minutes late when GitHub is busy.
-- There is no persistent phone page and no graceful STOP button on GitHub. To end
-  a run early, cancel it in the Actions tab; the runner's 18-minute timer also
-  requests a graceful stop before the job times out.
-- A new runner is created for every job, so logs, CSV files and browser state do
-  not carry over. Download artifacts if you need history.
-- If you need live START/STOP and persistent logs, use a small VPS instead
-  (see SERVER_SETUP.txt).
+- Scheduled runs can be delayed by a minute or two while GitHub queues jobs.
+- There is no live STOP button on GitHub. Cancel the run in the Actions tab; the
+  18-minute timer requests a graceful stop before the job times out.
+- Each job is a fresh VM, so logs and CSV files do not carry over. Download the
+  artifact "washcall-run-N" if you need history.
+- Anyone with the Worker URL can start runs and switch AUTO ON. Keep it private.
 
-How to stop the 20-minute schedule
-----------------------------------
-Edit .github/workflows/washcall.yml and remove the "schedule:" block, or disable
-the workflow in the Actions tab.
+TO PAUSE AUTOMATIC RUNS
+-----------------------
+Tap AUTO OFF to keep them safe in dry-run mode. To stop dispatch completely,
+disable the Worker cron by removing the [triggers] block from
+cloudflare-worker/wrangler.toml and redeploying, or ask for it to be done.
