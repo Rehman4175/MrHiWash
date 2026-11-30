@@ -168,13 +168,13 @@ async function handleScheduled(env) {
     return;
   }
 
-  await setVariable(env, "WASHCALL_LAST_AUTO_DISPATCH", now.toISOString());
   await dispatchWorkflow(env, {
     mode: "manual",
     dry_run: dryRun,
     duration_minutes: "18",
     max_devices: "0",
   });
+  await setVariable(env, "WASHCALL_LAST_AUTO_DISPATCH", now.toISOString());
   console.log("SCHEDULED_DISPATCH_OK dry_run=" + dryRun + " interval=" + minutes);
 }
 
