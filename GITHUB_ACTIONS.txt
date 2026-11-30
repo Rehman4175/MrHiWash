@@ -1,6 +1,17 @@
 GitHub Actions - Online Manual / 20-Minute Auto Setup
 ====================================================
 
+SINGLE LINK FOR PHONE / PC
+--------------------------
+Open this URL directly, like an online version of the tool:
+
+    https://washcall-control.washcall.workers.dev
+
+The page has START, SAFE DRY RUN, REFRESH, AUTO ON and AUTO OFF. It triggers the
+same GitHub Actions workflow below. The GitHub token is stored only as a
+Cloudflare Worker Secret and is never shown in the browser. The 20-minute
+schedule keeps the tool active 24x7, even when the page is closed.
+
 This folder includes a GitHub Actions workflow and a GUI-free runner:
 
   .github/workflows/washcall.yml   Scheduled/manual workflow

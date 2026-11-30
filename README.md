@@ -1,5 +1,14 @@
 # WashCall Device Reset Tool
 
+## Single online link (open this on phone or PC)
+
+**https://washcall-control.washcall.workers.dev**
+
+This page opens the tool directly. Use `START` for a manual run, `SAFE DRY RUN`
+for a safe listing, and `AUTO ON` / `AUTO OFF` to control the 20-minute schedule.
+No laptop or separate app is needed. The GitHub token stays server-side in the
+Cloudflare Worker.
+
 Selenium-based tool for the MrHiWash / Haier WashCall platform. It signs in,
 filters devices by state (default: `Faulted`) and resets each matching device:
 

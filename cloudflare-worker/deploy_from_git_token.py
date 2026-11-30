@@ -12,9 +12,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -42,8 +46,93 @@ def cached_github_token() -> str:
     return token
 
 
+def saved_cloudflare_token() -> str:
+    """Read Wrangler's OAuth token without printing it."""
+    if os.environ.get("CLOUDFLARE_API_TOKEN", "").strip():
+        return os.environ["CLOUDFLARE_API_TOKEN"].strip()
+
+    config_path = os.path.join(
+        os.environ.get("APPDATA", os.path.expanduser("~")),
+        "xdg.config",
+        ".wrangler",
+        "config",
+        "default.toml",
+    )
+    if not os.path.exists(config_path):
+        return ""
+
+    with open(config_path, "r", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            match = re.match(r'\s*oauth_token\s*=\s*"([^"]+)"', line)
+            if match:
+                return match.group(1).strip()
+    return ""
+
+
+def cloudflare_api(method: str, path: str, body=None) -> dict:
+    token = saved_cloudflare_token()
+    if not token:
+        return {"success": False, "errors": [{"code": "NO_CLOUDFLARE_TOKEN"}]}
+
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    request = urllib.request.Request(
+        "https://api.cloudflare.com/client/v4" + path,
+        data=data,
+        method=method,
+        headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json",
+            "User-Agent": "washcall-control-deploy",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.load(exc)
+        except Exception:
+            payload = {}
+        payload["http"] = exc.code
+        return payload
+    except Exception as exc:
+        return {"success": False, "errors": [{"code": type(exc).__name__}]}
+
+
+def ensure_workers_subdomain() -> str:
+    accounts = cloudflare_api("GET", "/accounts?per_page=5")
+    if not accounts.get("success") or not accounts.get("result"):
+        return ""
+    account_id = accounts["result"][0]["id"]
+
+    current = cloudflare_api("GET", "/accounts/%s/workers/subdomain" % account_id)
+    if current.get("success"):
+        return str(current.get("result", {}).get("subdomain", ""))
+
+    for candidate in (
+        "washcall",
+        "washcall-control",
+        "mrhiwash",
+        "rehman-washcall",
+        "washcalltools",
+    ):
+        result = cloudflare_api(
+            "PUT",
+            "/accounts/%s/workers/subdomain" % account_id,
+            {"subdomain": candidate},
+        )
+        if result.get("success"):
+            return str(result.get("result", {}).get("subdomain", candidate))
+    return ""
+
+
 def wrangler(args, input_text=None) -> subprocess.CompletedProcess:
     command = ["cmd", "/c", "npx.cmd", "--yes", "wrangler@latest"] + args
+    env = dict(os.environ)
+    cloudflare_token = saved_cloudflare_token()
+    if cloudflare_token:
+        env["CLOUDFLARE_API_TOKEN"] = cloudflare_token
+    env["WRANGLER_SEND_METRICS"] = "false"
     return subprocess.run(
         command,
         input=input_text,
@@ -52,6 +141,7 @@ def wrangler(args, input_text=None) -> subprocess.CompletedProcess:
         errors="replace",
         capture_output=True,
         cwd=HERE,
+        env=env,
     )
 
 
@@ -93,6 +183,15 @@ def main(argv=None) -> int:
             'cmd /c "npx.cmd wrangler login"'
         )
         return 1
+
+    subdomain = ensure_workers_subdomain()
+    if subdomain:
+        print("WORKERS_SUBDOMAIN", subdomain)
+    else:
+        print(
+            "WORKERS_SUBDOMAIN_UNAVAILABLE register one at "
+            "https://dash.cloudflare.com/workers/onboarding"
+        )
 
     deploy = wrangler(["deploy", "--keep-vars"])
     print_result("WRANGLER_DEPLOY", deploy)
