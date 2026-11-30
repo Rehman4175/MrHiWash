@@ -447,6 +447,67 @@ class ResetAutomation:
         if ResetAutomation._shared_driver is d:
             ResetAutomation._shared_driver = None
 
+    # ---------------------------------------------------------- faulted count
+    def get_faulted_count(self) -> dict:
+        """Open dashboard and return the live Faulted count."""
+        d = self.driver
+        self.status("Reading live Faulted count...")
+        self.log("Opening dashboard for live Faulted count...", "STEP")
+        self.navigate(
+            "https://www.mrhiwash.com/GlobalWashCallManager/home/dashboard.do?meun=0"
+        )
+        element_wait = float(self.cfg.get("element_wait_s", 6.0) or 6.0)
+        WebDriverWait(d, max(1.0, element_wait), poll_frequency=0.1).until(
+            lambda drv: drv.execute_script("return document.readyState") == "complete"
+        )
+        self.ensure_browser()
+
+        result = self.js(
+            r"""
+            function norm(t){ return String(t || '').replace(/\s+/g, ' ').trim(); }
+            var out = {faulted: null, total: null, running: null, free: null, offline: null, online: null, source: ''};
+            var body = norm(document.body ? document.body.innerText : '');
+            var pairs = [['faulted','Faulted'],['total','All'],['running','Running'],['free','Free'],['offline','Offline'],['online','Online']];
+            pairs.forEach(function(p){
+              var key = p[0], label = p[1];
+              var m = body.match(new RegExp('\\b' + label + '\\b[^0-9]{0,30}(\\d+)','i'));
+              if (!m) m = body.match(new RegExp('(\\d+)[^0-9]{0,30}\\b' + label + '\\b','i'));
+              if (m) out[key] = parseInt(m[1],10);
+            });
+            if (out.faulted !== null) out.source = 'body';
+
+            if (out.faulted === null) {
+              var nodes = Array.prototype.slice.call(document.querySelectorAll('body *'));
+              for (var i = 0; i < nodes.length; i++) {
+                var txt = norm(nodes[i].innerText || nodes[i].textContent || '');
+                if (!txt || txt.length > 100 || !/\bFaulted\b/i.test(txt)) continue;
+                var m2 = txt.match(/\bFaulted\b[^0-9]{0,30}(\d+)/i) || txt.match(/(\d+)[^0-9]{0,30}\bFaulted\b/i);
+                if (m2) { out.faulted = parseInt(m2[1],10); out.source = 'node'; break; }
+              }
+            }
+            return out;
+            """
+        ) or {}
+        count = result.get("faulted")
+        if count is None:
+            raise RuntimeError("Faulted count not found on dashboard.")
+        count = int(count)
+        log_line = (
+            "FAULTED_COUNT %d total=%s running=%s free=%s offline=%s online=%s source=%s"
+            % (
+                count,
+                result.get("total"),
+                result.get("running"),
+                result.get("free"),
+                result.get("offline"),
+                result.get("online"),
+                result.get("source", ""),
+            )
+        )
+        self.log(log_line, "OK")
+        self.emit("FAULTED_COUNT", {"count": count, **{k: result.get(k) for k in ("total","running","free","offline","online","source")}})
+        return {"ok": True, "count": count, **result}
+
     # ---------------------------------------------------------------- login
     def login(self) -> None:
         d = self.driver
@@ -517,7 +578,7 @@ class ResetAutomation:
                 return hidden ? hidden.value : '';
                 """
             )
-        self.log("Login payload user: %s" % hidden_val, "DEBUG")
+        self.log("Login payload user prepared.", "DEBUG")
 
         d.find_element(By.ID, "login_buttom").click()
 
@@ -1441,6 +1502,31 @@ class ResetAutomation:
             self.login()
             self.log(
                 "Login test successful. Welcome URL: %s" % self.driver.current_url, "OK"
+            )
+        finally:
+            self.close_browser()
+            if self._log_file:
+                self._log_file.close()
+                self._log_file = None
+            self.emit("DONE")
+
+    # ----------------------------------------------------------- count only
+    def count_only(self) -> None:
+        """Log in, read the dashboard Faulted count, and close the browser."""
+        os.makedirs(LOG_DIR, exist_ok=True)
+        log_path = os.path.join(
+            LOG_DIR, "count_%s.log" % datetime.now().strftime("%Y%m%d_%H%M%S")
+        )
+        self._log_file = open(log_path, "w", encoding="utf-8")
+        self.emit("LOGFILE", log_path)
+        self.log("Mode: COUNT ONLY - no device state will be changed.", "STEP")
+        try:
+            self.start_browser()
+            self.login()
+            result = self.get_faulted_count()
+            self.log(
+                "COUNT_MODE_DONE Faulted=%s" % result.get("count"),
+                "OK",
             )
         finally:
             self.close_browser()

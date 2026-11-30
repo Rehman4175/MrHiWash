@@ -9,7 +9,7 @@ const vars = {
 };
 let dispatchCount = 0;
 
-const logZip = new Uint8Array(zipSync({ '0_reset.txt': strToU8('[12:00:01] INFO start\n[12:00:02] OK done\n') }));
+const logZip = new Uint8Array(zipSync({ '0_reset.txt': strToU8('[12:00:01] INFO start\n[12:00:02] OK done\n[12:00:03] FAULTED_COUNT 14 total=3207 running=340 free=1733 offline=1118 online=2 source=body\n') }));
 
 globalThis.fetch = async (url, options = {}) => {
   const target = String(url);
@@ -42,7 +42,7 @@ globalThis.fetch = async (url, options = {}) => {
     return new Response('{}', { status: 200 });
   }
   if (target.includes('/runs')) {
-    return new Response(JSON.stringify({ workflow_runs: [{ id: 42, status: 'completed', conclusion: 'success', display_title: 'title', created_at: 'now', html_url: 'https://example/run' }] }), { status: 200 });
+    return new Response(JSON.stringify({ workflow_runs: [{ id: 42, status: 'completed', conclusion: 'success', display_title: 'title', created_at: new Date().toISOString(), html_url: 'https://example/run' }] }), { status: 200 });
   }
   return new Response('{}', { status: 200 });
 };
@@ -65,26 +65,39 @@ assert.equal((await call('/api/auto', post({ dry_run: false }))).data.dry_run, '
 assert.equal(vars.WASHCALL_DRY_RUN, 'false');
 assert.equal((await call('/api/schedule', post({ minutes: 60 }))).data.minutes, 60);
 assert.equal(vars.WASHCALL_SCHEDULE_MINUTES, '60');
-assert.equal((await call('/api/log?run_id=42')).data.lines.length, 2);
+assert.equal((await call('/api/log?run_id=42')).data.lines.length, 3);
 const cancelResult = await call('/api/cancel', post({}));
 assert.equal(cancelResult.data.ok, true);
 assert.equal(cancelResult.data.cancelled, false);
 
 vars.WASHCALL_LAST_AUTO_DISPATCH = '';
-let scheduledPromise;
-worker.scheduled({}, env, { waitUntil: (p) => { scheduledPromise = p; } });
-await scheduledPromise;
-assert.equal(dispatchCount, 2, 'scheduled dispatch should fire when no last time exists');
+let scheduledPromises = [];
+worker.scheduled({}, env, { waitUntil: (p) => { scheduledPromises.push(p); } });
+await Promise.all(scheduledPromises);
+assert.equal(dispatchCount, 3, 'scheduled auto and count refresh should dispatch');
 assert.ok(vars.WASHCALL_LAST_AUTO_DISPATCH);
+assert.ok(vars.WASHCALL_LAST_COUNT_REFRESH);
 
-let secondPromise;
-worker.scheduled({}, env, { waitUntil: (p) => { secondPromise = p; } });
-await secondPromise;
-assert.equal(dispatchCount, 2, 'scheduled dispatch should skip before 60 minutes');
+scheduledPromises = [];
+worker.scheduled({}, env, { waitUntil: (p) => { scheduledPromises.push(p); } });
+await Promise.all(scheduledPromises);
+assert.equal(dispatchCount, 3, 'scheduled dispatches should skip before their intervals');
+
+const countDispatch = await call('/api/count', post({}));
+assert.equal(countDispatch.data.ok, true);
+assert.ok(vars.WASHCALL_COUNT_STARTED);
+const countResult = await call('/api/count');
+assert.equal(countResult.data.count, 14);
+assert.equal(countResult.data.total, 3207);
+assert.equal(countResult.data.running, 340);
+assert.equal(countResult.data.pending, false);
 
 const html = await (await worker.fetch(new Request('https://worker.example/'), env)).text();
 assert.ok(html.includes('<title>WashCall Control - Online</title>'));
 assert.ok(html.includes('LIVE STATUS'));
+assert.ok(html.includes('LIVE FAULTED COUNT'));
+assert.ok(html.includes('REFRESH COUNT'));
+assert.ok(html.includes('id="faultedCount"'));
 assert.ok(html.includes('START MANUAL'));
 assert.ok(html.includes('START AUTO'));
 assert.ok(html.includes('STOP / CANCEL'));

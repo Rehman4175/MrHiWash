@@ -9,6 +9,7 @@ Examples
 --------
     python headless_runner.py --mode manual --dry-run true --max-devices 1
     python headless_runner.py --mode auto --duration-minutes 18 --dry-run false
+    python headless_runner.py --mode count
 """
 
 from __future__ import annotations
@@ -56,6 +57,8 @@ def emit(kind: str, *payload) -> None:
         print("STATUS %s" % payload[0], flush=True)
     elif kind == "STATS" and payload:
         print("STATS %s" % json.dumps(payload[0]), flush=True)
+    elif kind == "FAULTED_COUNT" and payload:
+        print("FAULTED_COUNT_JSON %s" % json.dumps(payload[0]), flush=True)
     elif kind == "ERROR" and payload:
         print("ERROR %s" % payload[0], flush=True)
     elif kind == "DONE":
@@ -85,9 +88,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--mode",
-        choices=("manual", "auto"),
+        choices=("manual", "auto", "count"),
         default="manual",
-        help="manual = one pass; auto = repeat cycles until stopped",
+        help="manual = one pass; auto = repeat cycles; count = read dashboard only",
     )
     parser.add_argument(
         "--dry-run",
@@ -162,7 +165,10 @@ def main(argv=None) -> int:
 
     worker = core.ResetAutomation(cfg, emit, stop_event)
     try:
-        worker.run(auto=(args.mode == "auto"))
+        if args.mode == "count":
+            worker.count_only()
+        else:
+            worker.run(auto=(args.mode == "auto"))
     except KeyboardInterrupt:
         print("INTERRUPTED requesting graceful stop.", flush=True)
         stop_event.set()

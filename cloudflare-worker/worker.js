@@ -337,47 +337,165 @@ async function handleSchedule(request, env) {
   }
 }
 
-async function handleLog(request, env) {
+async function fetchRunLogLines(env, runId) {
   const config = repoConfig(env);
+  const token = env.GITHUB_TOKEN;
+  if (!token) throw new Error("GITHUB_TOKEN secret is not set in this Worker.");
+  const response = await fetch(
+    "https://api.github.com/repos/" + config.repo + "/actions/runs/" + runId + "/logs",
+    {
+      headers: {
+        Authorization: "Bearer " + token,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "washcall-control-worker",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      redirect: "follow",
+    }
+  );
+  if (!response.ok) throw new Error("GitHub log HTTP " + response.status);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const files = unzipSync(bytes);
+  const name = Object.keys(files).find(function (key) {
+    return key.endsWith(".txt");
+  });
+  if (!name) throw new Error("No text log found in archive.");
+  return new TextDecoder().decode(files[name]).split(/\r?\n/).filter(Boolean);
+}
+
+async function syncPendingCount(env) {
+  const started = await getVariable(env, "WASHCALL_COUNT_STARTED", "");
+  if (!started) return false;
+  const config = repoConfig(env);
+  let data = {};
+  try {
+    data = await githubFetch(
+      "repos/" + config.repo + "/actions/workflows/" + config.workflow + "/runs?per_page=10",
+      env
+    );
+  } catch (err) {
+    return true;
+  }
+  const startedMs = new Date(started).getTime();
+  const run = (data.workflow_runs || []).find(function (item) {
+    const t = new Date(item.created_at).getTime();
+    return !Number.isNaN(t) && !Number.isNaN(startedMs) && t >= startedMs - 5000;
+  });
+  if (!run || run.status !== "completed") return true;
+
+  let lines = [];
+  try {
+    lines = await fetchRunLogLines(env, run.id);
+  } catch (err) {
+    await setVariable(env, "WASHCALL_COUNT_STARTED", "");
+    return false;
+  }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    const match = line.match(/FAULTED_COUNT\s+(\d+)/);
+    if (!match) continue;
+    const info = { count: Number(match[1]) };
+    const pairs = {
+      total: /total=(\d+)/,
+      running: /running=(\d+)/,
+      free: /free=(\d+)/,
+      offline: /offline=(\d+)/,
+      online: /online=(\d+)/,
+    };
+    Object.keys(pairs).forEach(function (key) {
+      const found = line.match(pairs[key]);
+      if (found) info[key] = Number(found[1]);
+    });
+    const source = line.match(/source=(\S+)/);
+    info.source = source ? source[1] : "log";
+    await setVariable(env, "WASHCALL_FAULTED_COUNT", String(info.count));
+    await setVariable(env, "WASHCALL_COUNT_INFO", JSON.stringify(info));
+    await setVariable(env, "WASHCALL_COUNT_UPDATED", new Date().toISOString());
+    await setVariable(env, "WASHCALL_COUNT_STARTED", "");
+    return false;
+  }
+  await setVariable(env, "WASHCALL_COUNT_STARTED", "");
+  return false;
+}
+
+async function handleCount(env) {
+  try {
+    const pending = await syncPendingCount(env);
+    const countText = await getVariable(env, "WASHCALL_FAULTED_COUNT", "");
+    const infoText = await getVariable(env, "WASHCALL_COUNT_INFO", "{}");
+    const updated = await getVariable(env, "WASHCALL_COUNT_UPDATED", "");
+    let info = {};
+    try {
+      info = JSON.parse(infoText);
+    } catch (err) {
+      info = {};
+    }
+    return jsonResponse({
+      ok: true,
+      count: countText ? Number(countText) : null,
+      total: info.total ?? null,
+      running: info.running ?? null,
+      free: info.free ?? null,
+      offline: info.offline ?? null,
+      online: info.online ?? null,
+      source: info.source || "",
+      updated_at: updated || null,
+      pending: pending,
+    });
+  } catch (err) {
+    return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
+  }
+}
+
+async function handleCountDispatch(env) {
+  const started = new Date(Date.now() - 3000).toISOString();
+  try {
+    await setVariable(env, "WASHCALL_COUNT_STARTED", started);
+    await dispatchWorkflow(env, {
+      mode: "count",
+      dry_run: "true",
+      duration_minutes: "0",
+      max_devices: "0",
+      speed: "fast",
+    });
+    return jsonResponse({ ok: true, message: "Live Faulted count refresh started." });
+  } catch (err) {
+    try {
+      await setVariable(env, "WASHCALL_COUNT_STARTED", "");
+    } catch (ignored) {}
+    return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
+  }
+}
+
+async function handleScheduledCount(env) {
+  try {
+    const last = await getVariable(env, "WASHCALL_LAST_COUNT_REFRESH", "");
+    const lastMs = last ? new Date(last).getTime() : Number.NaN;
+    if (!Number.isNaN(lastMs) && Date.now() - lastMs < 10 * 60000) return;
+    const response = await handleCountDispatch(env);
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.message);
+    await setVariable(env, "WASHCALL_LAST_COUNT_REFRESH", new Date().toISOString());
+    console.log("SCHEDULED_COUNT_REFRESH_OK");
+  } catch (err) {
+    console.error("SCHEDULED_COUNT_REFRESH_FAILED " + String(err.message || err));
+  }
+}
+
+async function handleLog(request, env) {
   const url = new URL(request.url);
   const runId = String(url.searchParams.get("run_id") || "").replace(/[^0-9]/g, "");
   if (!runId) {
     return jsonResponse({ ok: false, message: "Missing run_id." }, 400);
   }
-
   try {
-    const token = env.GITHUB_TOKEN;
-    if (!token) throw new Error("GITHUB_TOKEN secret is not set in this Worker.");
-    const response = await fetch(
-      "https://api.github.com/repos/" +
-        config.repo +
-        "/actions/runs/" +
-        runId +
-        "/logs",
-      {
-        headers: {
-          Authorization: "Bearer " + token,
-          Accept: "application/vnd.github+json",
-          "User-Agent": "washcall-control-worker",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        redirect: "follow",
-      }
-    );
-    if (!response.ok) {
-      throw new Error("GitHub log HTTP " + response.status);
-    }
-
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const files = unzipSync(bytes);
-    const name = Object.keys(files).find(function (key) {
-      return key.endsWith(".txt");
+    const lines = await fetchRunLogLines(env, runId);
+    return jsonResponse({
+      ok: true,
+      run_id: runId,
+      file: "run-log.txt",
+      lines: lines.slice(-300),
     });
-    if (!name) throw new Error("No text log found in archive.");
-
-    const text = new TextDecoder().decode(files[name]);
-    const lines = text.split(/\r?\n/).filter(Boolean).slice(-300);
-    return jsonResponse({ ok: true, run_id: runId, file: name, lines: lines });
   } catch (err) {
     return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
   }
@@ -439,6 +557,11 @@ h1{margin:0 0 6px;font-size:22px;letter-spacing:.5px}
 .stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
 .stat b{display:block;font-size:18px;color:var(--text)}
 .stat span{font-size:11px;color:var(--muted)}
+.countline{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.countline b{font-size:42px;line-height:1;color:var(--amber)}
+.countline span{font-size:13px;color:var(--muted)}
+.countmeta{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted)}
+.countmeta b{color:var(--text)}
 .buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 button{width:100%;margin-top:10px;padding:13px;border:0;border-radius:9px;background:var(--cyan);color:#041014;font-weight:bold;font-size:14px;cursor:pointer}
 button.auto{background:#22344a;color:var(--text)}
@@ -493,6 +616,21 @@ a{color:#8fd3ff}
     <div class="stat"><b id="sPage">1</b><span>Page</span></div>
   </div>
   <div class="note" id="runLine">Loading latest run...</div>
+</div>
+
+<div class="card">
+  <h2>LIVE FAULTED COUNT</h2>
+  <div class="countline"><b id="faultedCount">--</b><span>Faulted devices on the dashboard</span></div>
+  <div class="countmeta">
+    <span>All <b id="cTotal">--</b></span>
+    <span>Running <b id="cRunning">--</b></span>
+    <span>Free <b id="cFree">--</b></span>
+    <span>Offline <b id="cOffline">--</b></span>
+    <span>Online <b id="cOnline">--</b></span>
+  </div>
+  <div class="note" id="countTime">Loading live count...</div>
+  <button class="secondary" id="btnRefreshCount">REFRESH COUNT</button>
+  <div class="note">Refresh reads the dashboard with a safe count-only GitHub job. It never resets a device. The Worker also refreshes this automatically every 10 minutes.</div>
 </div>
 
 <div class="card">
@@ -689,6 +827,59 @@ async function startMode(mode){
     appendLog("DISPATCH_ERROR " + err.message, "ERROR");
   }
 }
+var lastCountUpdated = "";
+function paintCount(data){
+  document.getElementById("faultedCount").textContent = data.count === null || data.count === undefined ? "--" : data.count;
+  document.getElementById("cTotal").textContent = data.total === null || data.total === undefined ? "--" : data.total;
+  document.getElementById("cRunning").textContent = data.running === null || data.running === undefined ? "--" : data.running;
+  document.getElementById("cFree").textContent = data.free === null || data.free === undefined ? "--" : data.free;
+  document.getElementById("cOffline").textContent = data.offline === null || data.offline === undefined ? "--" : data.offline;
+  document.getElementById("cOnline").textContent = data.online === null || data.online === undefined ? "--" : data.online;
+  if (!data.updated_at){
+    document.getElementById("countTime").textContent = data.pending ? "Counting on GitHub..." : "No count yet. Press REFRESH COUNT.";
+  } else {
+    document.getElementById("countTime").textContent = "Updated " + data.updated_at + (data.pending ? " · Refresh in progress..." : "");
+  }
+}
+async function loadCount(){
+  try{
+    var res = await fetch("/api/count", {cache:"no-store"});
+    var data = await res.json();
+    if (!res.ok || !data.ok){
+      document.getElementById("countTime").textContent = "Count unavailable: " + data.message;
+      return {ok:false};
+    }
+    paintCount(data);
+    if (data.updated_at && data.updated_at !== lastCountUpdated){
+      lastCountUpdated = data.updated_at;
+      appendLog("FAULTED_COUNT " + data.count + " total=" + data.total + " running=" + data.running, "OK");
+    }
+    return data;
+  }catch(err){
+    document.getElementById("countTime").textContent = "Count unavailable: " + err.message;
+    return {ok:false};
+  }
+}
+async function refreshCount(){
+  setMsg("Refreshing live Faulted count...", "");
+  appendLog("COUNT_REFRESH_REQUESTED", "INFO");
+  try{
+    var res = await fetch("/api/count", {method:"POST"});
+    var data = await res.json();
+    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("COUNT_REFRESH_FAILED " + data.message, "ERROR"); return; }
+    setMsg(data.message, "ok");
+    document.getElementById("countTime").textContent = "Counting on GitHub...";
+    var tries = 0;
+    var timer = setInterval(async function(){
+      tries += 1;
+      var state = await loadCount();
+      if ((state && state.ok && !state.pending && state.count !== null) || tries >= 18){
+        clearInterval(timer);
+        setMsg(tries >= 18 ? "Count refresh is taking longer than expected." : "Live Faulted count updated.", "ok");
+      }
+    }, 5000);
+  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("COUNT_REFRESH_ERROR " + err.message, "ERROR"); }
+}
 async function refresh(){
   try{
     var res = await fetch("/api/status", {cache:"no-store"});
@@ -814,7 +1005,8 @@ async function loadLog(){
 document.getElementById("startBtn").onclick = function(){ startMode("manual"); };
 document.getElementById("autoBtn").onclick = function(){ startMode("auto"); };
 document.getElementById("stopBtn").onclick = cancelRun;
-document.getElementById("btnRefresh").onclick = refresh;
+document.getElementById("btnRefresh").onclick = function(){ refresh(); loadCount(); };
+document.getElementById("btnRefreshCount").onclick = refreshCount;
 document.getElementById("btnAutoOff").onclick = function(){ autoMode("true"); };
 document.getElementById("btnAutoOn").onclick = function(){ autoMode("false"); };
 document.getElementById("btnSaveSchedule").onclick = saveSchedule;
@@ -825,8 +1017,10 @@ document.getElementById("scheduleSelect").onchange = function(){
 };
 refresh();
 loadSchedule();
+loadCount();
 setInterval(refresh, 10000);
 setInterval(loadSchedule, 60000);
+setInterval(loadCount, 30000);
 </script>
 </body>
 </html>`;
@@ -845,6 +1039,12 @@ export default {
     }
     if (url.pathname === "/api/cancel" && request.method === "POST") {
       return handleCancel(env);
+    }
+    if (url.pathname === "/api/count" && request.method === "POST") {
+      return handleCountDispatch(env);
+    }
+    if (url.pathname === "/api/count") {
+      return handleCount(env);
     }
     if (url.pathname === "/api/status") {
       return handleStatus(env);
@@ -872,5 +1072,6 @@ export default {
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil(handleScheduled(env));
+    ctx.waitUntil(handleScheduledCount(env));
   },
 };

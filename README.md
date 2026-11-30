@@ -4,12 +4,14 @@
 
 **https://washcall-control.washcall.workers.dev**
 
-This page opens the tool directly. Use `START` for a manual run, `SAFE DRY RUN`
-for a safe listing, and `AUTO ON` / `AUTO OFF` to control scheduled auto. The
-interval is changeable on the page (default 20 minutes, up to 1 hour or more).
-`FAST MODE` is ticked by default to shorten waits while keeping the same safety
-checks. No laptop or separate app is needed. The GitHub token stays server-side
-in the Cloudflare Worker.
+This page opens the tool directly. Use `START MANUAL` for one pass over all
+Faulted devices, `START AUTO` for repeat cycles, and `STOP / CANCEL` to cancel an
+active GitHub job. `LIVE FAULTED COUNT` shows the dashboard count; `REFRESH COUNT`
+runs a safe count-only job and never resets a device. `AUTO ON` / `AUTO OFF`
+control scheduled auto. The interval is changeable on the page (default 20
+minutes, up to 1 hour or more). `DRY RUN` and `FAST MODE` are ticked by default.
+No laptop or separate app is needed. The GitHub token stays server-side in the
+Cloudflare Worker.
 
 Selenium-based tool for the MrHiWash / Haier WashCall platform. It signs in,
 filters devices by state (default: `Faulted`) and resets each matching device:
@@ -38,7 +40,8 @@ See [GITHUB_ACTIONS.txt](GITHUB_ACTIONS.txt) for full setup.
 - Cloudflare Worker cron → scheduled runs at the interval chosen on the control
   page (default 20 minutes). The Worker checks every minute and dispatches only
   when the interval has elapsed.
-- `headless_runner.py` runs the same engine without Tkinter.
+- `headless_runner.py` runs the same engine without Tkinter. `mode=count` only
+  reads the dashboard count and is used by the `REFRESH COUNT` button.
 
 This repository is public so GitHub's standard Linux runners are free.
 `config.json` is never committed. The workflow creates it from encrypted

@@ -8,13 +8,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "manual = one pass; auto = repeat cycles inside this run"
+        description: "manual = one pass; auto = repeat cycles; count = dashboard only"
         required: true
         default: "manual"
         type: choice
         options:
           - manual
           - auto
+          - count
       dry_run:
         description: "true = safe test only; false = perform real resets"
         required: true

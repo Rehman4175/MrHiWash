@@ -7,6 +7,8 @@ This is the single public link. It uses the same dark layout as the local web
 remote:
 
   LIVE STATUS      Latest GitHub run, progress bar and parsed run counters.
+  LIVE FAULTED COUNT  Dashboard Faulted count with All/Running/Free/Offline/Online.
+                   REFRESH COUNT runs a safe count-only GitHub job; no reset.
   START MANUAL     One pass over all currently listed Faulted devices, then stop.
   START AUTO       Repeat cycles inside one GitHub job until STOP / CANCEL.
   STOP / CANCEL    Cancels the active GitHub job. GitHub cannot stop gracefully.
@@ -21,6 +23,21 @@ remote:
 
 Max devices defaults to 0, which means all Faulted devices. The GitHub runner
 always filters to Faulted devices only.
+
+LIVE COUNT
+----------
+REFRESH COUNT dispatches the workflow with mode=count. That job only logs in,
+opens the dashboard and records `FAULTED_COUNT ...` in its log; it never clicks
+Reset Device State. The Worker reads that log and stores the latest count in
+repository variables:
+
+  WASHCALL_FAULTED_COUNT           latest Faulted number
+  WASHCALL_COUNT_INFO              JSON with total/running/free/offline/online
+  WASHCALL_COUNT_UPDATED           ISO timestamp of the last successful count
+  WASHCALL_COUNT_STARTED           set while a count job is being refreshed
+  WASHCALL_LAST_COUNT_REFRESH      cron throttle (10 minutes)
+
+The Worker cron also refreshes the count every 10 minutes automatically.
 
 The GitHub token stays inside Cloudflare as a Worker Secret; it is never exposed
 to the browser. The GitHub Actions workflow does the actual reset work.

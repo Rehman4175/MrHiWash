@@ -66,11 +66,13 @@ DAILY USE
    and the latest log lines automatically.
 3. Max devices is 0 by default, which processes all Faulted devices. Use 1 only
    for a small live test. Check artifacts in the RUNS table before a bigger run.
-4. Tap STOP / CANCEL while a job is active if you need to cancel it. This is a
+4. LIVE FAULTED COUNT shows the dashboard number. Tap REFRESH COUNT to read it
+   again. This is a count-only job and never changes a device.
+5. Tap STOP / CANCEL while a job is active if you need to cancel it. This is a
    GitHub job cancel, not a graceful in-job STOP.
-5. For automatic runs, set the interval and tap AUTO ON for real resets, or
+6. For automatic runs, set the interval and tap AUTO ON for real resets, or
    AUTO OFF to keep scheduled runs in safe dry-run mode.
-6. Changing the interval restarts the countdown from that moment.
+7. Changing the interval restarts the countdown from that moment.
 
 TERMINAL
 --------
