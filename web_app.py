@@ -281,111 +281,115 @@ HTML = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>WashCall Web Remote</title>
+<title>WashCall Control - Local</title>
 <style>
-  :root { color-scheme: light; --blue:#0b5cad; --ink:#243b53; --muted:#6b7a8c; --card:#ffffff; --bg:#eef2f7; --red:#c5221f; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font-family:Segoe UI,system-ui,-apple-system,Roboto,sans-serif; }
-  header { background:linear-gradient(135deg,#102a43,#184e77); color:#fff; padding:16px 16px 14px; }
-  header h1 { margin:0; font-size:19px; }
-  header p { margin:5px 0 0; color:#c8dcec; font-size:12px; }
-  main { max-width:920px; margin:0 auto; padding:12px 12px 28px; }
-  .card { background:var(--card); border:1px solid #d5dee8; border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 2px 10px rgba(16,42,67,.05); }
-  .card h2 { margin:0 0 10px; font-size:14px; color:#243b53; }
-  .status { font-size:15px; font-weight:700; min-height:22px; }
-  .bar { height:12px; background:#dce4ed; border-radius:9px; overflow:hidden; margin:10px 0 12px; }
-  .bar > i { display:block; height:100%; width:0%; background:var(--blue); transition:width .3s ease; }
-  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .stat { background:#f5f8fb; border-radius:10px; padding:8px; text-align:center; }
-  .stat b { display:block; font-size:18px; }
-  .stat span { font-size:11px; color:var(--muted); }
-  .buttons { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  button { min-height:52px; border:0; border-radius:12px; font-size:15px; font-weight:700; cursor:pointer; }
-  .start { background:var(--blue); color:#fff; }
-  .auto { background:#184e77; color:#fff; }
-  .stop { background:var(--red); color:#fff; grid-column:1 / -1; }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  details { margin-top:12px; border-top:1px solid #e4eaf1; padding-top:10px; }
-  summary { cursor:pointer; font-weight:700; color:var(--blue); }
-  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
-  label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
-  input[type=text],input[type=number] { width:100%; min-height:42px; border:1px solid #cbd5e1; border-radius:9px; padding:8px 10px; font-size:15px; background:#fff; }
-  .checks { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
-  .check { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); }
-  input[type=checkbox] { appearance:none; -webkit-appearance:none; width:22px; height:22px; border:2px solid #8d9cad; border-radius:5px; background:#f8fafc; position:relative; flex:0 0 auto; margin:0; }
-  input[type=checkbox]:checked { background:#0b57d0; border-color:#0b57d0; }
-  input[type=checkbox]:checked::after { content:""; position:absolute; left:6px; top:2px; width:5px; height:11px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg); }
-  .logbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
-  .logbar a { color:var(--blue); font-size:12px; font-weight:700; text-decoration:none; background:#eaf2fa; padding:8px 10px; border-radius:8px; }
-  #log { background:#101820; color:#e8eef5; border-radius:10px; padding:10px; height:min(52vh,420px); overflow:auto; font-family:Consolas,ui-monospace,monospace; font-size:12px; line-height:1.45; white-space:pre-wrap; word-break:break-word; }
-  #log div { margin:0 0 2px; }
-  .INFO{color:#e8eef5}.STEP{color:#7ab8ff}.OK{color:#5ad18b}.WARN{color:#ffc46b}.ERROR{color:#ff6b6b}.DEBUG{color:#9aa8b8}
-  #toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:#102a43; color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:10; }
-  #toast.show { opacity:1; }
-  .note { font-size:11px; color:var(--muted); margin-top:10px; }
-  @media (max-width:520px){ .stats{grid-template-columns:repeat(2,1fr)} .grid,.checks{grid-template-columns:1fr} }
+:root{--bg:#0a0f15;--panel:#121a24;--panel2:#0e151e;--line:#26364a;--text:#e8eef5;--muted:#8ea3b8;--cyan:#29c7c9;--green:#39d98a;--amber:#f5b942;--red:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 15% 0%,#14243a 0,var(--bg) 50%);color:var(--text);font-family:Consolas,"Courier New",monospace;min-height:100vh;padding:16px}
+.wrap{max-width:780px;margin:0 auto}
+header{background:linear-gradient(135deg,#14243a,#0f1823);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+h1{margin:0 0 6px;font-size:22px;letter-spacing:.5px}
+.sub{color:var(--muted);font-size:13px;line-height:1.5}
+.badge{display:inline-block;margin-top:10px;padding:5px 10px;border:1px solid #2c6b5a;border-radius:999px;color:var(--green);font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 12px;font-size:15px;color:var(--cyan)}
+.status{font-size:14px;color:var(--text);min-height:22px;line-height:1.5}
+.bar{height:10px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden;margin:10px 0 12px}
+.bar>i{display:block;height:100%;width:0%;background:var(--cyan);transition:width .3s ease}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:18px;color:var(--text)}
+.stat span{font-size:11px;color:var(--muted)}
+.buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+button{width:100%;margin-top:10px;padding:13px;border:0;border-radius:9px;background:var(--cyan);color:#041014;font-weight:bold;font-size:14px;cursor:pointer}
+button.auto{background:#22344a;color:var(--text)}
+button.stop{grid-column:1 / -1;background:var(--red);color:#fff}
+button:hover{filter:brightness(1.08)}
+button:disabled{opacity:.5;cursor:not-allowed}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--cyan);font-size:13px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+select,input{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:inherit;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.checks{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:22px;height:22px;border:2px solid var(--line);border-radius:5px;background:var(--panel2);position:relative;flex:0 0 auto;margin:0;padding:0}
+input[type=checkbox]:checked{background:var(--cyan);border-color:var(--cyan)}
+input[type=checkbox]:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:11px;border:solid #041014;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.logbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.logbar a{color:var(--text);font-size:12px;font-weight:bold;text-decoration:none;background:#22344a;border:1px solid var(--line);padding:9px 11px;border-radius:8px}
+#log{background:#05090d;border:1px solid var(--line);border-radius:10px;padding:12px;height:300px;overflow:auto;font-family:inherit;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:#cfe3f2}
+#log div{margin:0 0 2px}
+.INFO{color:#e8eef5}.STEP{color:#7ab8ff}.OK{color:var(--green)}.WARN{color:var(--amber)}.ERROR{color:var(--red)}.DEBUG{color:#9aa8b8}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);color:var(--text);padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#toast.show{opacity:1}
+.note{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5}
+.foot{color:var(--muted);font-size:12px;text-align:center;padding:10px 0 20px}
+@media(max-width:620px){.grid,.checks,.buttons,.stats{grid-template-columns:1fr}button.stop{grid-column:auto}}
 </style>
 </head>
 <body>
+<div class="wrap">
 <header>
-  <h1>WashCall Device Reset - Web Remote</h1>
-  <p>Control the automation running on your laptop/server from this phone.</p>
+  <h1>WashCall Control</h1>
+  <div class="sub">Local web remote running on this machine. Manual START processes all currently listed Faulted devices once, then stops.</div>
+  <span class="badge">LOCAL CONTROL · TOKEN LOCKED</span>
 </header>
-<main>
-  <section class="card">
-    <h2>Live Status</h2>
-    <div class="status" id="status">Connecting...</div>
-    <div class="bar"><i id="bar"></i></div>
-    <div class="stats">
-      <div class="stat"><b id="sProcessed">0</b><span>Processed</span></div>
-      <div class="stat"><b id="sOk">0</b><span>OK</span></div>
-      <div class="stat"><b id="sFailed">0</b><span>Failed</span></div>
-      <div class="stat"><b id="sRetries">0</b><span>Retries</span></div>
-      <div class="stat"><b id="sSkipped">0</b><span>Skipped</span></div>
-      <div class="stat"><b id="sPage">1</b><span>Page</span></div>
-    </div>
-  </section>
 
-  <section class="card">
-    <h2>Control</h2>
-    <div class="buttons">
-      <button class="start" id="startBtn">START MANUAL</button>
-      <button class="auto" id="autoBtn">START AUTO</button>
-      <button class="stop" id="stopBtn">STOP</button>
-    </div>
-    <details>
-      <summary>Run options</summary>
-      <div class="grid">
-        <div><label>State filter</label><input id="state" type="text"></div>
-        <div><label>Delay between devices (ms)</label><input id="delay" type="number" min="0"></div>
-        <div><label>Retries after failure</label><input id="retry" type="number" min="0"></div>
-        <div><label>Retry delay (ms)</label><input id="retryDelay" type="number" min="0"></div>
-        <div><label>Summary every (entries)</label><input id="summaryEvery" type="number" min="1"></div>
-        <div><label>Max devices (0 = all)</label><input id="max" type="number" min="0"></div>
-        <div><label>Auto scan interval (minutes)</label><input id="autoInterval" type="number" min="0" step="0.5"></div>
-        <div><label>Empty-list wait (ms)</label><input id="emptyWait" type="number" min="0"></div>
-      </div>
-      <div class="checks">
-        <label class="check"><input id="showBrowser" type="checkbox"> Show Browser</label>
-        <label class="check"><input id="dry" type="checkbox"> Dry run</label>
-        <label class="check"><input id="fastMode" type="checkbox"> Fast mode</label>
-        <label class="check"><input id="stopErr" type="checkbox"> Stop on repeated failure</label>
-      </div>
-      <div class="note">Show Browser off = hidden background, no popups. Tick it only when you want to watch Chrome on this machine.</div>
-    </details>
-    <div class="note">Credentials stay on the server in config.json and are never sent to the phone.</div>
-  </section>
+<div class="card">
+  <h2>LIVE STATUS</h2>
+  <div class="status" id="status">Connecting...</div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="stats">
+    <div class="stat"><b id="sProcessed">0</b><span>Processed</span></div>
+    <div class="stat"><b id="sOk">0</b><span>OK</span></div>
+    <div class="stat"><b id="sFailed">0</b><span>Failed</span></div>
+    <div class="stat"><b id="sRetries">0</b><span>Retries</span></div>
+    <div class="stat"><b id="sSkipped">0</b><span>Skipped</span></div>
+    <div class="stat"><b id="sPage">1</b><span>Page</span></div>
+  </div>
+</div>
 
-  <section class="card">
-    <h2>Live Log</h2>
-    <div class="logbar">
-      <a id="recordLink" href="#" download style="display:none">Download entry record (CSV)</a>
-      <a id="logLink" href="#" download style="display:none">Download run log</a>
+<div class="card">
+  <h2>CONTROL</h2>
+  <div class="buttons">
+    <button class="start" id="startBtn">START MANUAL</button>
+    <button class="auto" id="autoBtn">START AUTO</button>
+    <button class="stop" id="stopBtn">STOP</button>
+  </div>
+  <details>
+    <summary>Run options</summary>
+    <div class="grid">
+      <div><label>State filter</label><input id="state" type="text"></div>
+      <div><label>Delay between devices (ms)</label><input id="delay" type="number" min="0"></div>
+      <div><label>Retries after failure</label><input id="retry" type="number" min="0"></div>
+      <div><label>Retry delay (ms)</label><input id="retryDelay" type="number" min="0"></div>
+      <div><label>Summary every (entries)</label><input id="summaryEvery" type="number" min="1"></div>
+      <div><label>Max devices (0 = all)</label><input id="max" type="number" min="0"></div>
+      <div><label>Auto scan interval (minutes)</label><input id="autoInterval" type="number" min="0" step="0.5"></div>
+      <div><label>Empty-list wait (ms)</label><input id="emptyWait" type="number" min="0"></div>
     </div>
-    <div id="log"></div>
-  </section>
-  <div class="note">Laptop must stay on unless this web app is running on an always-on server.</div>
-</main>
+    <div class="checks">
+      <label class="check"><input id="showBrowser" type="checkbox"> Show Browser</label>
+      <label class="check"><input id="dry" type="checkbox"> Dry run</label>
+      <label class="check"><input id="fastMode" type="checkbox"> Fast mode</label>
+      <label class="check"><input id="stopErr" type="checkbox"> Stop on repeated failure</label>
+    </div>
+    <div class="note">Show Browser off = hidden background. Fast mode shortens waits without changing the safety checks. Max devices 0 = all Faulted devices; manual mode then stops.</div>
+  </details>
+  <div class="note">Credentials stay on the server in config.json and are never sent to the phone.</div>
+</div>
+
+<div class="card">
+  <h2>TERMINAL</h2>
+  <div class="logbar">
+    <a id="recordLink" href="#" download style="display:none">Download entry record (CSV)</a>
+    <a id="logLink" href="#" download style="display:none">Download run log</a>
+  </div>
+  <div id="log"></div>
+</div>
+<div class="foot">WashCall Device Reset Tool · local web remote</div>
+</div>
 <div id="toast"></div>
 <script>
 const TOKEN = "__TOKEN__";
@@ -421,13 +425,13 @@ function appendLog(text, level) {
 
 function applyOptions(o) {
   $('state').value = o.state_filter || 'Faulted';
-  $('delay').value = o.delay_ms ?? 150;
+  $('delay').value = o.delay_ms ?? 30;
   $('retry').value = o.retry_count ?? 2;
-  $('retryDelay').value = o.retry_delay_ms ?? 400;
+  $('retryDelay').value = o.retry_delay_ms ?? 120;
   $('summaryEvery').value = o.summary_every ?? 50;
   $('max').value = o.max_devices ?? 0;
   $('autoInterval').value = o.auto_interval_minutes ?? 1;
-  $('emptyWait').value = o.empty_wait_ms ?? 60000;
+  $('emptyWait').value = o.empty_wait_ms ?? 10000;
   $('showBrowser').checked = !!o.show_browser;
   $('dry').checked = !!o.dry_run;
   $('fastMode').checked = o.fast_mode !== false;
@@ -504,7 +508,7 @@ async function startMode(mode) {
   if (!opt.dry_run) {
     const msg = mode === 'auto'
       ? 'REPEAT the reset cycle for "' + state + '" every ' + (opt.auto_interval_minutes || 0) + ' minute(s) until you press STOP. Continue?'
-      : 'Reset all devices matching "' + state + '" once? A dry run is recommended first.';
+      : 'Reset all currently listed "' + state + '" devices once, then stop? A dry run is recommended first.';
     if (!confirm(msg)) return;
   }
   try {
@@ -583,6 +587,9 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------------------------------------------------------- GET
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if path == "/favicon.ico":
+            self._send(204, b"", "image/x-icon")
+            return
         if not self._authorized():
             self._deny()
             return
