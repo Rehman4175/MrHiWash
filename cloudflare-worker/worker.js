@@ -520,12 +520,16 @@ function cleanLogLines(lines) {
     /artifact|upload-artifact/i,
     /retention-days|compression-level|if-no-files-found|include-hidden-files/i,
     /Successfully installed|Requirement already satisfied/i,
+    /^"CONFIG_READY dry_run=%s/,
   ];
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     let line = String(lines[i])
       .replace(/\x1b\[[0-9;]*m/g, "")
-      .replace(/^\d{4}-\d{2}-\d{2}T[^\s]+\s*/, "")
+      .replace(
+        /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?\s*(?:\[\d{2}:\d{2}:\d{2}\]\s*)?/,
+        "[$1] "
+      )
       .trim();
     if (!line) continue;
     if (excluded.some(function (re) { return re.test(line); })) continue;

@@ -106,6 +106,7 @@ const cleanLog = (await call('/api/log?run_id=42')).data.lines;
 assert.equal(cleanLog.length, 3, 'runner setup and cleanup lines must be filtered out');
 assert.ok(cleanLog.every(line => !line.includes('##[') && !line.includes('Node.js') && !line.includes('git config')));
 assert.ok(cleanLog.some(line => line.includes('FAULTED_COUNT 14')));
+assert.ok(cleanLog.every(line => /^\[\d{2}:\d{2}:\d{2}\] /.test(line)), 'original run times must be kept');
 const pendingLog = await call('/api/log?run_id=999');
 assert.equal(pendingLog.data.ok, true);
 assert.deepEqual(pendingLog.data.lines, []);
