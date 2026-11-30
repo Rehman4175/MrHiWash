@@ -70,19 +70,21 @@ DAILY USE
    again. It first uses the newest run log; only if no fresh count exists does
    it start a safe count-only job. No device is ever reset by this button. The
    count also updates before and after each reset cycle.
-5. A second START MANUAL is refused while a run is active. Wait for it to finish
-   or tap STOP / CANCEL first.
-6. Tap STOP / CANCEL while a job is active if you need to cancel it. This is a
-   GitHub job cancel, not a graceful in-job STOP.
+5. A second START MANUAL is refused while another reset run is active. A count
+   refresh does NOT block it; count and reset jobs use separate GitHub lanes.
+6. Tap STOP / CANCEL while a job is active if you need to cancel it. It cancels
+   the active reset run first; if only a count job is active, it cancels that.
+   This is a GitHub job cancel, not a graceful in-job STOP.
 7. For automatic runs, set the interval and tap AUTO ON for real resets, or
    AUTO OFF to keep scheduled runs in safe dry-run mode.
 8. Changing the interval restarts the countdown from that moment.
 
 TERMINAL
 --------
-The TERMINAL panel is the dark console-style area. It shows timestamped control
-events and run-status changes, and reloads the newest GitHub Actions log lines
-while a run is active. LOAD RUN LOG reloads the log on demand. CLEAR empties it.
+The TERMINAL panel has two tabs. RUN TERMINAL shows manual/auto runs; COUNT
+TERMINAL shows count-only jobs. Switching tabs never stops a run and one log
+never overwrites the other. LOAD RUN LOG reloads the log for the active tab and
+CLEAR empties only that tab.
 
 SAFETY NOTES
 ------------

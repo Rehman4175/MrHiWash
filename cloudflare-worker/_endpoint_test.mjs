@@ -9,6 +9,8 @@ const vars = {
 };
 let dispatchCount = 0;
 let activeRun = false;
+let activeCountRun = false;
+let canceledIds = [];
 
 const logZip = new Uint8Array(zipSync({ '0_reset.txt': strToU8('[12:00:01] INFO start\n[12:00:02] OK done\n[12:00:03] FAULTED_COUNT 14 total=3207 running=340 free=1733 offline=1118 online=2 source=body\n') }));
 
@@ -47,10 +49,15 @@ globalThis.fetch = async (url, options = {}) => {
     return new Response('{}', { status: 200 });
   }
   if (target.includes('/cancel') && method === 'POST') {
+    const id = target.split('/runs/')[1].split('/')[0];
+    canceledIds.push(id);
     return new Response('{}', { status: 200 });
   }
   if (target.includes('/runs')) {
     const runs = [{ id: 42, status: 'completed', conclusion: 'success', display_title: 'count | dry=true', created_at: new Date().toISOString(), html_url: 'https://example/run' }];
+    if (activeCountRun) {
+      runs.unshift({ id: 44, status: 'in_progress', conclusion: null, display_title: 'count | dry=true', created_at: new Date().toISOString(), html_url: 'https://example/run' });
+    }
     if (activeRun) {
       runs.unshift({ id: 43, status: 'in_progress', conclusion: null, display_title: 'manual | dry=false', created_at: new Date().toISOString(), html_url: 'https://example/run' });
     }
@@ -74,10 +81,23 @@ assert.equal(startResult.data.dry_run, false);
 assert.equal(startResult.data.speed, 'fast');
 assert.equal((await call('/api/status')).data.runs.length, 1);
 activeRun = true;
+const statusWithReset = await call('/api/status');
+assert.equal(statusWithReset.data.runs[0].kind, 'reset');
+assert.equal(statusWithReset.data.active_reset, 43);
+assert.equal(statusWithReset.data.active_count, null);
 const blockedStart = await call('/api/start', post({ mode: 'manual', dry_run: 'false' }));
 assert.equal(blockedStart.status, 409);
 assert.equal(blockedStart.data.ok, false);
 activeRun = false;
+activeCountRun = true;
+const statusWithCount = await call('/api/status');
+assert.equal(statusWithCount.data.runs[0].kind, 'count');
+assert.equal(statusWithCount.data.active_reset, null);
+assert.equal(statusWithCount.data.active_count, 44);
+const startDuringCount = await call('/api/start', post({ mode: 'manual', dry_run: 'true' }));
+assert.equal(startDuringCount.status, 200);
+assert.equal(startDuringCount.data.ok, true, 'count job must not block a reset run');
+activeCountRun = false;
 assert.equal((await call('/api/auto', post({ dry_run: false }))).data.dry_run, 'false');
 assert.equal(vars.WASHCALL_DRY_RUN, 'false');
 assert.equal((await call('/api/schedule', post({ minutes: 60 }))).data.minutes, 60);
@@ -94,21 +114,21 @@ vars.WASHCALL_LAST_AUTO_DISPATCH = '';
 let scheduledPromises = [];
 worker.scheduled({}, env, { waitUntil: (p) => { scheduledPromises.push(p); } });
 await Promise.all(scheduledPromises);
-assert.equal(dispatchCount, 3, 'scheduled auto and count refresh should dispatch');
+assert.equal(dispatchCount, 4, 'manual, manual-during-count, scheduled auto and count refresh should dispatch');
 assert.ok(vars.WASHCALL_LAST_AUTO_DISPATCH);
 assert.ok(vars.WASHCALL_LAST_COUNT_REFRESH);
 
 scheduledPromises = [];
 worker.scheduled({}, env, { waitUntil: (p) => { scheduledPromises.push(p); } });
 await Promise.all(scheduledPromises);
-assert.equal(dispatchCount, 3, 'scheduled dispatches should skip before their intervals');
+assert.equal(dispatchCount, 4, 'scheduled dispatches should skip before their intervals');
 
 const countDispatch = await call('/api/count', post({}));
 assert.equal(countDispatch.data.ok, true);
 assert.ok(vars.WASHCALL_COUNT_STARTED);
 const duplicateCount = await call('/api/count', post({}));
 assert.equal(duplicateCount.data.pending, true);
-assert.equal(dispatchCount, 3, 'duplicate count refresh should not dispatch');
+assert.equal(dispatchCount, 4, 'duplicate count refresh should not dispatch');
 const countResult = await call('/api/count');
 assert.equal(vars.WASHCALL_COUNT_STARTED, undefined);
 assert.equal(vars.WASHCALL_COUNT_RUN_ID, '42');
@@ -120,6 +140,20 @@ const syncCount = await call('/api/count?sync=1');
 assert.equal(syncCount.data.ok, true);
 assert.equal(syncCount.data.count, 14);
 
+activeRun = true;
+activeCountRun = true;
+canceledIds = [];
+const cancelReset = await call('/api/cancel?kind=reset', post({}));
+assert.equal(cancelReset.data.run_id, 43);
+assert.equal(cancelReset.data.kind, 'reset');
+const cancelCount = await call('/api/cancel?kind=count', post({}));
+assert.equal(cancelCount.data.run_id, 44);
+assert.equal(cancelCount.data.kind, 'count');
+const cancelAll = await call('/api/cancel', post({}));
+assert.equal(cancelAll.data.run_id, 43, 'all should prefer the reset run');
+activeRun = false;
+activeCountRun = false;
+
 const html = await (await worker.fetch(new Request('https://worker.example/'), env)).text();
 assert.ok(html.includes('<title>WashCall Control - Online</title>'));
 assert.ok(html.includes('LIVE STATUS'));
@@ -130,6 +164,9 @@ assert.ok(html.includes('START MANUAL'));
 assert.ok(html.includes('START AUTO'));
 assert.ok(html.includes('STOP / CANCEL'));
 assert.ok(html.includes('TERMINAL'));
+assert.ok(html.includes('id="btnRunTerminal"'));
+assert.ok(html.includes('id="btnCountTerminal"'));
+assert.ok(html.includes('id="countLog"'));
 assert.ok(html.includes('1 hour'));
 assert.ok(html.includes('SAVE INTERVAL'));
 assert.ok(html.includes('Fast mode'));

@@ -272,16 +272,33 @@ async function handleStatus(env) {
       env
     );
     const runs = (data.workflow_runs || []).map(function (run) {
+      const title = String(run.display_title || "");
+      const kind = /^count\b/i.test(title) ? "count" : "reset";
       return {
         id: run.id,
         status: run.status,
         conclusion: run.conclusion,
-        title: run.display_title,
+        title: title,
+        kind: kind,
         created_at: run.created_at,
         url: run.html_url,
       };
     });
-    return jsonResponse({ ok: true, runs: runs });
+    const isActive = function (run) {
+      return /^(queued|in_progress|waiting)$/.test(run.status);
+    };
+    const activeReset = runs.find(function (run) {
+      return run.kind === "reset" && isActive(run);
+    });
+    const activeCount = runs.find(function (run) {
+      return run.kind === "count" && isActive(run);
+    });
+    return jsonResponse({
+      ok: true,
+      runs: runs,
+      active_reset: activeReset ? activeReset.id : null,
+      active_count: activeCount ? activeCount.id : null,
+    });
   } catch (err) {
     return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
   }
@@ -636,18 +653,45 @@ async function handleLog(request, env) {
   }
 }
 
-async function handleCancel(env) {
+async function handleCancel(request, env) {
   const config = repoConfig(env);
+  const kind = String(new URL(request.url).searchParams.get("kind") || "all").toLowerCase();
   try {
     const data = await githubFetch(
       "repos/" + config.repo + "/actions/workflows/" + config.workflow + "/runs?per_page=10",
       env
     );
-    const active = (data.workflow_runs || []).find(function (run) {
-      return run.status === "queued" || run.status === "in_progress";
+    const runs = (data.workflow_runs || []).map(function (run) {
+      const title = String(run.display_title || "");
+      return {
+        id: run.id,
+        status: run.status,
+        kind: /^count\b/i.test(title) ? "count" : "reset",
+      };
     });
+    const isActive = function (run) {
+      return /^(queued|in_progress|waiting)$/.test(run.status);
+    };
+    let active = null;
+    if (kind === "count") {
+      active = runs.find(function (run) {
+        return run.kind === "count" && isActive(run);
+      });
+    } else if (kind === "reset") {
+      active = runs.find(function (run) {
+        return run.kind === "reset" && isActive(run);
+      });
+    } else {
+      active = runs.find(function (run) {
+        return run.kind === "reset" && isActive(run);
+      }) || runs.find(isActive);
+    }
     if (!active) {
-      return jsonResponse({ ok: true, cancelled: false, message: "No active GitHub run to cancel." });
+      return jsonResponse({
+        ok: true,
+        cancelled: false,
+        message: "No active " + (kind === "all" ? "" : kind + " ") + "GitHub run to cancel.",
+      });
     }
     await githubFetch(
       "repos/" + config.repo + "/actions/runs/" + active.id + "/cancel",
@@ -657,8 +701,9 @@ async function handleCancel(env) {
     return jsonResponse({
       ok: true,
       cancelled: true,
+      kind: active.kind,
       run_id: active.id,
-      message: "Cancellation requested for run #" + active.id + ".",
+      message: "Cancellation requested for " + active.kind + " run #" + active.id + ".",
     });
   } catch (err) {
     return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
@@ -719,8 +764,9 @@ input[type=checkbox]:disabled{opacity:.45}
 .logbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .logbar button{width:auto;flex:1;min-width:120px;margin-top:0}
 .logbar a{color:var(--text);font-size:12px;font-weight:bold;text-decoration:none;background:#22344a;border:1px solid var(--line);padding:9px 11px;border-radius:8px}
-#log{background:#05090d;border:1px solid var(--line);border-radius:10px;padding:12px;height:300px;overflow:auto;font-family:inherit;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:#cfe3f2}
-#log div{margin:0 0 2px}
+#log,#countLog{background:#05090d;border:1px solid var(--line);border-radius:10px;padding:12px;height:300px;overflow:auto;font-family:inherit;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:#cfe3f2}
+#log div,#countLog div{margin:0 0 2px}
+.logbar button.active{background:#16404a;border-color:var(--cyan);color:var(--cyan)}
 .INFO{color:#e8eef5}.OK{color:var(--green)}.WARN{color:var(--amber)}.ERROR{color:var(--red)}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);color:var(--muted)}
@@ -830,13 +876,16 @@ a{color:#8fd3ff}
 <div class="card">
   <h2>TERMINAL</h2>
   <div class="logbar">
+    <button id="btnRunTerminal" class="secondary">RUN TERMINAL</button>
+    <button id="btnCountTerminal" class="secondary">COUNT TERMINAL</button>
     <button id="btnLoadLog" class="secondary">LOAD RUN LOG</button>
     <button id="btnRefresh" class="secondary">REFRESH</button>
     <button id="btnClearTerm" class="secondary">CLEAR</button>
     <a href="https://github.com/${config.repo}/actions" target="_blank" rel="noopener">OPEN RUNS + ARTIFACTS</a>
     <a href="https://github.com/${config.repo}/settings/variables/actions" target="_blank" rel="noopener">AUTO MODE SWITCH</a>
   </div>
-  <div id="log"><div class="INFO">[ready] WashCall control terminal initialized.</div><div class="INFO">[type] Use START MANUAL with Dry run ticked first.</div></div>
+  <div id="log"><div class="INFO">[ready] Run terminal initialized. Manual/auto runs show here.</div></div>
+  <div id="countLog" style="display:none"><div class="INFO">[ready] Count terminal initialized. Count-only jobs show here.</div></div>
 </div>
 
 <div class="card">
@@ -853,9 +902,15 @@ a{color:#8fd3ff}
 <script>
 var msg = document.getElementById("msg");
 var logEl = document.getElementById("log");
+var countLogEl = document.getElementById("countLog");
 var latestRunId = "";
+var latestCountRunId = "";
+var activeResetRunId = "";
+var activeCountRunId = "";
 var lastRunKey = "";
 var lastLogKey = "";
+var lastCountLogKey = "";
+var activeTerminal = "run";
 var currentMinutes = 20;
 
 function stamp(){ return new Date().toLocaleTimeString("en-GB",{hour12:false}); }
@@ -864,24 +919,38 @@ function normKind(kind){
   var k = String(kind || "INFO").toUpperCase();
   return k === "OK" || k === "WARN" || k === "ERROR" ? k : "INFO";
 }
-function appendLog(text, kind){
+function appendTo(el, text, kind){
   var line = document.createElement("div");
   line.className = normKind(kind);
   line.textContent = "[" + stamp() + "] " + text;
-  var nearBottom = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 40;
-  logEl.appendChild(line);
-  if (nearBottom) logEl.scrollTop = logEl.scrollHeight;
+  var nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 40;
+  el.appendChild(line);
+  if (nearBottom) el.scrollTop = el.scrollHeight;
 }
-function renderLog(lines, key){
-  if (key === lastLogKey) return;
-  lastLogKey = key;
-  logEl.textContent = "";
-  for (var i = 0; i < lines.length; i++){
-    var upper = String(lines[i]).toUpperCase();
-    var kind = upper.indexOf("ERROR") !== -1 || upper.indexOf("FAILED") !== -1 || upper.indexOf("TRACEBACK") !== -1
-      ? "ERROR" : (upper.indexOf("WARN") !== -1 ? "WARN" : "INFO");
-    appendLog(lines[i], kind);
-  }
+function appendLog(text, kind){ appendTo(logEl, text, kind); }
+function appendCountLog(text, kind){ appendTo(countLogEl, text, kind); }
+function logKind(line){
+  var upper = String(line).toUpperCase();
+  if (upper.indexOf("ERROR") !== -1 || upper.indexOf("FAILED") !== -1 || upper.indexOf("TRACEBACK") !== -1) return "ERROR";
+  if (upper.indexOf("WARN") !== -1) return "WARN";
+  if (upper.indexOf("FAULTED_COUNT") !== -1 || upper.indexOf("OK") !== -1) return "OK";
+  return "INFO";
+}
+function renderInto(el, lines, key, lastKey){
+  if (key === lastKey) return lastKey;
+  el.textContent = "";
+  for (var i = 0; i < lines.length; i++) appendTo(el, lines[i], logKind(lines[i]));
+  return key;
+}
+function renderLog(lines, key){ lastLogKey = renderInto(logEl, lines, key, lastLogKey); }
+function renderCountLog(lines, key){ lastCountLogKey = renderInto(countLogEl, lines, key, lastCountLogKey); }
+function showTerminal(which){
+  activeTerminal = which;
+  var runOn = which === "run";
+  logEl.style.display = runOn ? "block" : "none";
+  countLogEl.style.display = runOn ? "none" : "block";
+  document.getElementById("btnRunTerminal").className = runOn ? "secondary active" : "secondary";
+  document.getElementById("btnCountTerminal").className = runOn ? "secondary" : "secondary active";
 }
 function firstNumber(text){
   var out = "";
@@ -987,7 +1056,7 @@ async function loadCount(){
     paintCount(data);
     if (data.updated_at && data.updated_at !== lastCountUpdated){
       lastCountUpdated = data.updated_at;
-      appendLog("FAULTED_COUNT " + data.count + " total=" + data.total + " running=" + data.running, "OK");
+      appendCountLog("FAULTED_COUNT " + data.count + " total=" + data.total + " running=" + data.running, "OK");
     }
     return data;
   }catch(err){
@@ -1009,7 +1078,7 @@ function watchCount(){
 }
 async function refreshCount(){
   setMsg("Refreshing live Faulted count...", "");
-  appendLog("COUNT_REFRESH_REQUESTED", "INFO");
+  appendCountLog("COUNT_REFRESH_REQUESTED", "INFO");
   try{
     var syncRes = await fetch("/api/count?sync=1", {cache:"no-store"});
     var syncData = await syncRes.json();
@@ -1017,7 +1086,7 @@ async function refreshCount(){
         syncData.updated_at && syncData.updated_at !== lastCountUpdated){
       paintCount(syncData);
       lastCountUpdated = syncData.updated_at;
-      appendLog("FAULTED_COUNT " + syncData.count + " total=" + syncData.total + " running=" + syncData.running, "OK");
+      appendCountLog("FAULTED_COUNT " + syncData.count + " total=" + syncData.total + " running=" + syncData.running, "OK");
       setMsg("Live Faulted count updated from the latest run.", "ok");
       return;
     }
@@ -1028,57 +1097,79 @@ async function refreshCount(){
     }
     var res = await fetch("/api/count", {method:"POST"});
     var data = await res.json();
-    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("COUNT_REFRESH_FAILED " + data.message, "ERROR"); return; }
+    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendCountLog("COUNT_REFRESH_FAILED " + data.message, "ERROR"); return; }
     setMsg(data.message, "ok");
     watchCount();
-  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("COUNT_REFRESH_ERROR " + err.message, "ERROR"); }
+  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendCountLog("COUNT_REFRESH_ERROR " + err.message, "ERROR"); }
 }
 async function refresh(){
   try{
     var res = await fetch("/api/status", {cache:"no-store"});
     var data = await res.json();
     if (!res.ok || !data.ok){ setMsg("STATUS ERROR: " + data.message, "err"); return; }
+    var runs = data.runs || [];
     var body = document.getElementById("runs");
-    if (!data.runs.length){
+    if (!runs.length){
       body.innerHTML = "<tr><td colspan='4'>No runs yet.</td></tr>";
       setMsg("No runs yet. Start with a safe dry run.", "");
       return;
     }
-    body.innerHTML = data.runs.map(function(r){
+    body.innerHTML = runs.map(function(r){
       var status = r.status + (r.conclusion ? " / " + r.conclusion : "");
       return "<tr><td>" + status + "</td><td>" + (r.title || "") + "</td><td>" + r.created_at + "</td><td><a href='" + r.url + "' target='_blank' rel='noopener'>open</a></td></tr>";
     }).join("");
 
-    var top = data.runs[0];
-    latestRunId = String(top.id);
-    var active = top.status === "queued" || top.status === "in_progress";
+    var resetRuns = runs.filter(function(r){ return r.kind !== "count"; });
+    var countRuns = runs.filter(function(r){ return r.kind === "count"; });
+    var topReset = resetRuns[0] || null;
+    var topCount = countRuns[0] || null;
+    var top = topReset || topCount;
+    latestRunId = topReset ? String(topReset.id) : "";
+    latestCountRunId = topCount ? String(topCount.id) : "";
+    activeResetRunId = data.active_reset ? String(data.active_reset) : "";
+    activeCountRunId = data.active_count ? String(data.active_count) : "";
+
+    var active = Boolean(activeResetRunId);
     var key = top.id + "|" + top.status + "|" + (top.conclusion || "");
-    document.getElementById("status").textContent = "Latest run #" + top.id + " · " + top.status + (top.conclusion ? " / " + top.conclusion : "");
-    document.getElementById("runLine").textContent = "Started " + top.created_at + " · " + (active ? "GitHub job is active." : "GitHub job finished.");
+    var label = topReset ? "Run" : "Count run";
+    document.getElementById("status").textContent = label + " #" + top.id + " · " + top.status + (top.conclusion ? " / " + top.conclusion : "");
+    document.getElementById("runLine").textContent = "Started " + top.created_at + " · " + (active ? "Reset run active." : (activeCountRunId ? "Count job active; reset controls stay available." : "No reset run active."));
     document.getElementById("startBtn").disabled = active;
     document.getElementById("autoBtn").disabled = active;
-    document.getElementById("stopBtn").disabled = !active;
+    document.getElementById("stopBtn").disabled = !(active || activeCountRunId);
     if (key !== lastRunKey){
       lastRunKey = key;
-      appendLog("RUN #" + top.id + " " + top.status + (top.conclusion ? " / " + top.conclusion : ""), top.conclusion === "success" ? "OK" : "INFO");
+      appendLog(label.toUpperCase() + " #" + top.id + " " + top.status + (top.conclusion ? " / " + top.conclusion : ""), top.conclusion === "success" ? "OK" : "INFO");
     }
-    setMsg("Latest run #" + top.id + " · " + top.status + (top.conclusion ? " / " + top.conclusion : "") + ".", active ? "" : "ok");
+    setMsg(label + " #" + top.id + " · " + top.status + (top.conclusion ? " / " + top.conclusion : "") + ".", active ? "" : "ok");
 
-    try{
-      var logRes = await fetch("/api/log?run_id=" + latestRunId, {cache:"no-store"});
-      var logData = await logRes.json();
-      if (logRes.ok && logData.ok){
-        renderLog(logData.lines, latestRunId + "|" + top.status + "|" + (top.conclusion || ""));
-        renderStats(parseStats(logData.lines));
-      }
-    }catch(err){}
+    if (latestRunId){
+      try{
+        var logRes = await fetch("/api/log?run_id=" + latestRunId, {cache:"no-store"});
+        var logData = await logRes.json();
+        if (logRes.ok && logData.ok){
+          renderLog(logData.lines, latestRunId + "|" + topReset.status + "|" + (topReset.conclusion || ""));
+          renderStats(parseStats(logData.lines));
+        }
+      }catch(err){}
+    }
+    if (latestCountRunId && (activeTerminal === "count" || latestCountRunId !== lastCountLogKey.split("|")[0])){
+      try{
+        var countLogRes = await fetch("/api/log?run_id=" + latestCountRunId, {cache:"no-store"});
+        var countLogData = await countLogRes.json();
+        if (countLogRes.ok && countLogData.ok){
+          renderCountLog(countLogData.lines, latestCountRunId + "|" + topCount.status + "|" + (topCount.conclusion || ""));
+        }
+      }catch(err){}
+    }
   }catch(err){ setMsg("STATUS ERROR: " + err.message, "err"); }
 }
 async function cancelRun(){
-  setMsg("Cancelling active GitHub run...", "");
-  appendLog("CANCEL_REQUESTED", "WARN");
+  var kind = activeResetRunId ? "reset" : (activeCountRunId ? "count" : "all");
+  setMsg("Cancelling active " + (kind === "all" ? "" : kind + " ") + "GitHub run...", "");
+  appendLog("CANCEL_REQUESTED kind=" + kind, "WARN");
   try{
-    var res = await fetch("/api/cancel", {method:"POST"});
+    var res = await fetch("/api/cancel?kind=" + kind, {method:"POST"});
     var data = await res.json();
     if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("CANCEL_FAILED " + data.message, "ERROR"); return; }
     setMsg(data.message, "ok");
@@ -1142,16 +1233,18 @@ async function saveSchedule(){
   }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("SCHEDULE_ERROR " + err.message, "ERROR"); }
 }
 async function loadLog(){
-  if (!latestRunId){ setMsg("No run selected yet. Refresh first.", "err"); return; }
-  setMsg("Loading log for run #" + latestRunId + "...", "");
-  appendLog("LOG_LOAD run=" + latestRunId, "INFO");
+  var isCount = activeTerminal === "count";
+  var runId = isCount ? latestCountRunId : latestRunId;
+  if (!runId){ setMsg("No " + (isCount ? "count" : "reset") + " run selected yet. Refresh first.", "err"); return; }
+  setMsg("Loading " + (isCount ? "count" : "reset") + " log for run #" + runId + "...", "");
+  appendLog("LOG_LOAD kind=" + (isCount ? "count" : "reset") + " run=" + runId, "INFO");
   try{
-    var res = await fetch("/api/log?run_id=" + latestRunId, {cache:"no-store"});
+    var res = await fetch("/api/log?run_id=" + runId, {cache:"no-store"});
     var data = await res.json();
     if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("LOG_FAILED " + data.message, "ERROR"); return; }
     var lines = data.lines.slice(-150);
-    renderLog(lines, "manual|" + latestRunId + "|" + Date.now());
-    renderStats(parseStats(data.lines));
+    if (isCount) renderCountLog(lines, "count|" + runId + "|" + Date.now());
+    else { renderLog(lines, "reset|" + runId + "|" + Date.now()); renderStats(parseStats(data.lines)); }
     setMsg("LOG LOADED · " + data.file + " (" + lines.length + " lines).", "ok");
   }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("LOG_ERROR " + err.message, "ERROR"); }
 }
@@ -1164,7 +1257,12 @@ document.getElementById("btnAutoOff").onclick = function(){ autoMode("true"); };
 document.getElementById("btnAutoOn").onclick = function(){ autoMode("false"); };
 document.getElementById("btnSaveSchedule").onclick = saveSchedule;
 document.getElementById("btnLoadLog").onclick = loadLog;
-document.getElementById("btnClearTerm").onclick = function(){ logEl.textContent = ""; lastLogKey = ""; };
+document.getElementById("btnRunTerminal").onclick = function(){ showTerminal("run"); };
+document.getElementById("btnCountTerminal").onclick = function(){ showTerminal("count"); refresh(); };
+document.getElementById("btnClearTerm").onclick = function(){
+  if (activeTerminal === "count"){ countLogEl.textContent = ""; lastCountLogKey = ""; }
+  else { logEl.textContent = ""; lastLogKey = ""; }
+};
 document.getElementById("scheduleSelect").onchange = function(){
   if (this.value === "custom") document.getElementById("scheduleCustom").focus();
 };
@@ -1191,7 +1289,7 @@ export default {
       return handleStart(request, env);
     }
     if (url.pathname === "/api/cancel" && request.method === "POST") {
-      return handleCancel(env);
+      return handleCancel(request, env);
     }
     if (url.pathname === "/api/count" && request.method === "POST") {
       return handleCountDispatch(env);

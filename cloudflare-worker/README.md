@@ -17,14 +17,21 @@ remote:
   DRY RUN          Ticked by default. Untick only for a live reset run.
   FAST MODE        Ticked by default; passes speed=fast to the workflow.
   REFRESH          Reloads run status and the latest terminal log.
-  TERMINAL         Dark console panel with timestamped control events.
-  LOAD RUN LOG     Reloads the real GitHub Actions log into the terminal.
+  TERMINAL         Two separate dark panels: RUN TERMINAL for manual/auto runs
+                   and COUNT TERMINAL for count-only jobs. Neither overwrites
+                   the other, so a count refresh never hides a reset run log.
+  LOAD RUN LOG     Reloads the real GitHub Actions log into the active terminal.
   AUTO OFF         Sets WASHCALL_DRY_RUN=true; scheduled runs only list devices.
   AUTO ON          Sets WASHCALL_DRY_RUN=false; scheduled runs reset live.
   SAVE INTERVAL    5, 10, 15, 20, 30, 45, 60, 120 minutes or custom 1-1440.
 
 Max devices defaults to 0, which means all Faulted devices. The GitHub runner
 always filters to Faulted devices only.
+
+GitHub Actions uses a separate concurrency group for each mode (count, manual,
+auto). A count job therefore never queues behind or cancels a manual/auto run,
+and a reset run never blocks a count job. Jobs of the same mode are serialized
+so the same kind of work cannot overlap itself.
 
 LIVE COUNT
 ----------

@@ -44,9 +44,11 @@ on:
   # Automatic scheduling is handled by the Cloudflare Worker cron, which checks
   # every minute and respects the interval chosen on the control page.
 
+# Count jobs, manual runs and auto runs must not block or cancel each other.
+# Only jobs of the same mode are serialized, which prevents duplicate work.
 concurrency:
-  group: washcall-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'schedule' }}
+  group: washcall-${{ github.event.inputs.mode || 'manual' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
