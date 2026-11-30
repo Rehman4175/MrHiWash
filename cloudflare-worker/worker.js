@@ -475,7 +475,7 @@ async function syncCountFromLatestRun(env, force) {
   if (
     !force &&
     !Number.isNaN(lastSyncMs) &&
-    Date.now() - lastSyncMs < 30000
+    Date.now() - lastSyncMs < 10000
   ) {
     return false;
   }
@@ -516,7 +516,7 @@ async function handleCount(request, env) {
     const pending = await syncPendingCount(env);
     const syncRequested =
       new URL(request.url).searchParams.get("sync") === "1";
-    if (syncRequested) await syncCountFromLatestRun(env, true);
+    await syncCountFromLatestRun(env, syncRequested);
     const countText = await getVariable(env, "WASHCALL_FAULTED_COUNT", "");
     const infoText = await getVariable(env, "WASHCALL_COUNT_INFO", "{}");
     const updated = await getVariable(env, "WASHCALL_COUNT_UPDATED", "");
@@ -586,7 +586,7 @@ async function handleScheduledCount(env) {
 
     const last = await getVariable(env, "WASHCALL_LAST_COUNT_REFRESH", "");
     const lastMs = last ? new Date(last).getTime() : Number.NaN;
-    if (!Number.isNaN(lastMs) && Date.now() - lastMs < 10 * 60000) return;
+    if (!Number.isNaN(lastMs) && Date.now() - lastMs < 60000) return;
 
     await setVariable(env, "WASHCALL_LAST_COUNT_REFRESH", new Date().toISOString());
     try {
@@ -765,7 +765,7 @@ a{color:#8fd3ff}
   </div>
   <div class="note" id="countTime">Loading live count...</div>
   <button class="secondary" id="btnRefreshCount">REFRESH COUNT</button>
-  <div class="note">Refresh reads the dashboard with a safe count-only GitHub job. It never resets a device. The Worker also refreshes this automatically every 10 minutes.</div>
+  <div class="note">Refresh reads the dashboard with a safe count-only GitHub job. It never resets a device. The Worker also refreshes this automatically every minute. If DRY RUN is ticked, no device is reset, so this number will not fall after a run.</div>
 </div>
 
 <div class="card">
@@ -1173,7 +1173,7 @@ loadSchedule();
 loadCount();
 setInterval(refresh, 10000);
 setInterval(loadSchedule, 60000);
-setInterval(loadCount, 30000);
+setInterval(loadCount, 10000);
 </script>
 </body>
 </html>`;
