@@ -77,6 +77,32 @@ function clampFloat(value, min, max, fallback) {
   return Math.min(max, Math.max(min, number));
 }
 
+function classifyRun(run, hint) {
+  const title = String(run.display_title || "");
+  if (/^count\b/i.test(title)) return "count";
+  if (/^(manual|auto)\b/i.test(title)) return "reset";
+  const hintMs = hint && hint.at ? new Date(hint.at).getTime() : Number.NaN;
+  const created = new Date(run.created_at).getTime();
+  if (
+    !Number.isNaN(hintMs) &&
+    !Number.isNaN(created) &&
+    Math.abs(created - hintMs) < 60000
+  ) {
+    return hint.kind === "count" ? "count" : "reset";
+  }
+  return "reset";
+}
+
+async function readDispatchHint(env) {
+  try {
+    const value = await getVariable(env, "WASHCALL_LAST_DISPATCH", "{}");
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
 async function getVariable(env, name, fallback) {
   const config = repoConfig(env);
   try {
@@ -131,6 +157,18 @@ async function deleteVariable(env, name) {
   }
 }
 
+async function recordDispatch(env, kind) {
+  try {
+    await setVariable(
+      env,
+      "WASHCALL_LAST_DISPATCH",
+      JSON.stringify({ kind: kind, at: new Date().toISOString() })
+    );
+  } catch (err) {
+    console.error("DISPATCH_HINT_FAILED " + String(err.message || err));
+  }
+}
+
 async function dispatchWorkflow(env, inputs) {
   const config = repoConfig(env);
   return githubFetch(
@@ -182,6 +220,7 @@ async function handleScheduled(env) {
   const stamp = now.toISOString();
   try {
     await setVariable(env, "WASHCALL_LAST_AUTO_DISPATCH", stamp);
+    await recordDispatch(env, "reset");
     await dispatchWorkflow(env, {
       mode: "manual",
       dry_run: dryRun,
@@ -219,9 +258,12 @@ async function handleStart(request, env) {
         "/runs?per_page=10",
       env
     );
+    // Only an explicitly named reset run blocks a new reset. A count job or a
+    // run whose display title has not been populated yet must never block it;
+    // GitHub's per-mode concurrency queue already prevents duplicate resets.
     const active = (runsData.workflow_runs || []).find(function (run) {
       if (!/^(queued|in_progress|waiting)$/.test(run.status)) return false;
-      return !/\bcount\b/i.test(String(run.display_title || ""));
+      return /^(manual|auto)\b/i.test(String(run.display_title || ""));
     });
     if (active) {
       return jsonResponse(
@@ -237,6 +279,7 @@ async function handleStart(request, env) {
       );
     }
 
+    await recordDispatch(env, "reset");
     await dispatchWorkflow(env, {
       mode: mode,
       dry_run: String(dryRun),
@@ -271,9 +314,10 @@ async function handleStatus(env) {
         "/runs?per_page=6",
       env
     );
+    const hint = await readDispatchHint(env);
     const runs = (data.workflow_runs || []).map(function (run) {
       const title = String(run.display_title || "");
-      const kind = /^count\b/i.test(title) ? "count" : "reset";
+      const kind = classifyRun(run, hint);
       return {
         id: run.id,
         status: run.status,
@@ -577,6 +621,7 @@ async function handleCountDispatch(env) {
   const started = new Date(Date.now() - 3000).toISOString();
   try {
     await setVariable(env, "WASHCALL_COUNT_STARTED", started);
+    await recordDispatch(env, "count");
     await dispatchWorkflow(env, {
       mode: "count",
       dry_run: "true",
@@ -661,12 +706,12 @@ async function handleCancel(request, env) {
       "repos/" + config.repo + "/actions/workflows/" + config.workflow + "/runs?per_page=10",
       env
     );
+    const hint = await readDispatchHint(env);
     const runs = (data.workflow_runs || []).map(function (run) {
-      const title = String(run.display_title || "");
       return {
         id: run.id,
         status: run.status,
-        kind: /^count\b/i.test(title) ? "count" : "reset",
+        kind: classifyRun(run, hint),
       };
     });
     const isActive = function (run) {
