@@ -38,6 +38,9 @@ globalThis.fetch = async (url, options = {}) => {
     dispatchCount += 1;
     return new Response('{}', { status: 200 });
   }
+  if (target.includes('/cancel') && method === 'POST') {
+    return new Response('{}', { status: 200 });
+  }
   if (target.includes('/runs')) {
     return new Response(JSON.stringify({ workflow_runs: [{ id: 42, status: 'completed', conclusion: 'success', display_title: 'title', created_at: 'now', html_url: 'https://example/run' }] }), { status: 200 });
   }
@@ -63,6 +66,9 @@ assert.equal(vars.WASHCALL_DRY_RUN, 'false');
 assert.equal((await call('/api/schedule', post({ minutes: 60 }))).data.minutes, 60);
 assert.equal(vars.WASHCALL_SCHEDULE_MINUTES, '60');
 assert.equal((await call('/api/log?run_id=42')).data.lines.length, 2);
+const cancelResult = await call('/api/cancel', post({}));
+assert.equal(cancelResult.data.ok, true);
+assert.equal(cancelResult.data.cancelled, false);
 
 vars.WASHCALL_LAST_AUTO_DISPATCH = '';
 let scheduledPromise;
@@ -77,11 +83,17 @@ await secondPromise;
 assert.equal(dispatchCount, 2, 'scheduled dispatch should skip before 60 minutes');
 
 const html = await (await worker.fetch(new Request('https://worker.example/'), env)).text();
+assert.ok(html.includes('<title>WashCall Control - Online</title>'));
+assert.ok(html.includes('LIVE STATUS'));
+assert.ok(html.includes('START MANUAL'));
+assert.ok(html.includes('START AUTO'));
+assert.ok(html.includes('STOP / CANCEL'));
 assert.ok(html.includes('TERMINAL'));
 assert.ok(html.includes('1 hour'));
 assert.ok(html.includes('SAVE INTERVAL'));
-assert.ok(html.includes('Fast mode (recommended)'));
+assert.ok(html.includes('Fast mode'));
 assert.ok(html.includes('Max devices (0 = all)'));
-assert.ok(html.includes('id="maxDevices" type="number" min="0" value="0"'));
+assert.ok(html.includes('id="max" type="number" min="0" value="0"'));
+assert.ok(html.includes('id="dry" type="checkbox" checked'));
 
 console.log('WORKER_SCHEDULE_TERMINAL_TEST_OK', dispatchCount);

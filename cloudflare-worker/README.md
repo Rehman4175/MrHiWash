@@ -3,18 +3,24 @@ WashCall Control Worker
 
 Live URL: https://washcall-control.washcall.workers.dev
 
-This is the single public link. It opens like a small version of the Python tool:
+This is the single public link. It uses the same dark layout as the local web
+remote:
 
-  START            Manual one-pass run or repeat cycles inside one run.
-                   FAST MODE is ticked by default and passes speed=fast to the
-                   workflow, shortening waits without changing safety checks.
-  SAFE DRY RUN     Starts with dry_run=true regardless of the dropdown.
-  REFRESH          Shows the latest GitHub Actions runs.
+  LIVE STATUS      Latest GitHub run, progress bar and parsed run counters.
+  START MANUAL     One pass over all currently listed Faulted devices, then stop.
+  START AUTO       Repeat cycles inside one GitHub job until STOP / CANCEL.
+  STOP / CANCEL    Cancels the active GitHub job. GitHub cannot stop gracefully.
+  DRY RUN          Ticked by default. Untick only for a live reset run.
+  FAST MODE        Ticked by default; passes speed=fast to the workflow.
+  REFRESH          Reloads run status and the latest terminal log.
   TERMINAL         Dark console panel with timestamped control events.
-  LOAD RUN LOG     Appends the latest real GitHub Actions log into the terminal.
+  LOAD RUN LOG     Reloads the real GitHub Actions log into the terminal.
   AUTO OFF         Sets WASHCALL_DRY_RUN=true; scheduled runs only list devices.
   AUTO ON          Sets WASHCALL_DRY_RUN=false; scheduled runs reset live.
   SAVE INTERVAL    5, 10, 15, 20, 30, 45, 60, 120 minutes or custom 1-1440.
+
+Max devices defaults to 0, which means all Faulted devices. The GitHub runner
+always filters to Faulted devices only.
 
 The GitHub token stays inside Cloudflare as a Worker Secret; it is never exposed
 to the browser. The GitHub Actions workflow does the actual reset work.

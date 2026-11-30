@@ -383,14 +383,43 @@ async function handleLog(request, env) {
   }
 }
 
+async function handleCancel(env) {
+  const config = repoConfig(env);
+  try {
+    const data = await githubFetch(
+      "repos/" + config.repo + "/actions/workflows/" + config.workflow + "/runs?per_page=10",
+      env
+    );
+    const active = (data.workflow_runs || []).find(function (run) {
+      return run.status === "queued" || run.status === "in_progress";
+    });
+    if (!active) {
+      return jsonResponse({ ok: true, cancelled: false, message: "No active GitHub run to cancel." });
+    }
+    await githubFetch(
+      "repos/" + config.repo + "/actions/runs/" + active.id + "/cancel",
+      env,
+      { method: "POST" }
+    );
+    return jsonResponse({
+      ok: true,
+      cancelled: true,
+      run_id: active.id,
+      message: "Cancellation requested for run #" + active.id + ".",
+    });
+  } catch (err) {
+    return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
+  }
+}
+
 function page(env) {
   const config = repoConfig(env);
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WashCall Control</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WashCall Control - Online</title>
 <style>
 :root{--bg:#0a0f15;--panel:#121a24;--panel2:#0e151e;--line:#26364a;--text:#e8eef5;--muted:#8ea3b8;--cyan:#29c7c9;--green:#39d98a;--amber:#f5b942;--red:#ff6b6b}
 *{box-sizing:border-box}
@@ -402,105 +431,147 @@ h1{margin:0 0 6px;font-size:22px;letter-spacing:.5px}
 .badge{display:inline-block;margin-top:10px;padding:5px 10px;border:1px solid #2c6b5a;border-radius:999px;color:var(--green);font-size:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 .card h2{margin:0 0 12px;font-size:15px;color:var(--cyan)}
-.row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-@media(max-width:620px){.row{grid-template-columns:1fr}}
-label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
-select,input{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:inherit;font-size:14px}
+.status{font-size:14px;color:var(--text);min-height:22px;line-height:1.5}
+.status.ok{color:var(--green)}.status.err{color:var(--red)}
+.bar{height:10px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden;margin:10px 0 12px}
+.bar>i{display:block;height:100%;width:0%;background:var(--cyan);transition:width .3s ease}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:18px;color:var(--text)}
+.stat span{font-size:11px;color:var(--muted)}
+.buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 button{width:100%;margin-top:10px;padding:13px;border:0;border-radius:9px;background:var(--cyan);color:#041014;font-weight:bold;font-size:14px;cursor:pointer}
+button.auto{background:#22344a;color:var(--text)}
+button.stop{grid-column:1 / -1;background:var(--red);color:#fff}
 button.secondary{background:#22344a;color:var(--text)}
 button.danger{background:var(--amber);color:#1a1300}
 button:hover{filter:brightness(1.08)}
-#msg{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.5;min-height:20px}
-#msg.ok{color:var(--green)}#msg.err{color:var(--red)}
+button:disabled{opacity:.5;cursor:not-allowed}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--cyan);font-size:13px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+select,input{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:inherit;font-size:14px}
+.grid,.row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.checks{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:22px;height:22px;border:2px solid var(--line);border-radius:5px;background:var(--panel2);position:relative;flex:0 0 auto;margin:0;padding:0}
+input[type=checkbox]:checked{background:var(--cyan);border-color:var(--cyan)}
+input[type=checkbox]:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:11px;border:solid #041014;border-width:0 2px 2px 0;transform:rotate(45deg)}
+input[type=checkbox]:disabled{opacity:.45}
+.logbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.logbar button{width:auto;flex:1;min-width:120px;margin-top:0}
+.logbar a{color:var(--text);font-size:12px;font-weight:bold;text-decoration:none;background:#22344a;border:1px solid var(--line);padding:9px 11px;border-radius:8px}
+#log{background:#05090d;border:1px solid var(--line);border-radius:10px;padding:12px;height:300px;overflow:auto;font-family:inherit;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:#cfe3f2}
+#log div{margin:0 0 2px}
+.INFO{color:#e8eef5}.OK{color:var(--green)}.WARN{color:var(--amber)}.ERROR{color:var(--red)}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);color:var(--muted)}
 a{color:#8fd3ff}
-pre#terminal{background:#05090d;border:1px solid var(--line);border-radius:10px;padding:12px;height:300px;overflow:auto;font-size:12px;line-height:1.55;white-space:pre-wrap;color:#cfe3f2}
-pre#terminal .ok{color:var(--green)}pre#terminal .warn{color:var(--amber)}pre#terminal .err{color:var(--red)}pre#terminal .info{color:#8fd3ff}
-.termbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-.termbar button{margin-top:0;width:auto;flex:1;min-width:120px}
+.note{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5}
 .foot{color:var(--muted);font-size:12px;text-align:center;padding:10px 0 20px}
+@media(max-width:620px){.grid,.row,.checks,.buttons,.stats{grid-template-columns:1fr}button.stop{grid-column:auto}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-<h1>WashCall Control</h1>
-<div class="sub">Single-link online runner. Results are written to GitHub Actions artifacts. The scheduled auto below keeps the tool active 24x7, and you can change its interval.</div>
-<span class="badge">TOKEN STAYS SERVER-SIDE</span>
+  <h1>WashCall Control</h1>
+  <div class="sub">Online GitHub Actions runner. Manual START processes all currently listed Faulted devices once, then stops. STOP cancels the GitHub job; there is no graceful in-job stop.</div>
+  <span class="badge">ONLINE CONTROL · TOKEN STAYS SERVER-SIDE</span>
 </header>
 
 <div class="card">
-<h2>START A RUN</h2>
-<div class="row">
-<div><label>Mode</label><select id="mode"><option value="manual">Manual - one pass</option><option value="auto">Auto - repeat cycles</option></select></div>
-<div><label>Dry run</label><select id="dry"><option value="true">true - safe test</option><option value="false">false - real reset</option></select></div>
-<div><label>Max devices (0 = all)</label><input id="maxDevices" type="number" min="0" value="0"></div>
-</div>
-<div class="row" style="margin-top:10px">
-<div><label>Duration minutes</label><input id="duration" type="number" min="0" max="18" value="18"></div>
-<div><label style="display:flex;align-items:center;gap:8px"><input id="fastMode" type="checkbox" checked> Fast mode (recommended)</label></div>
-<div style="display:flex;gap:10px;align-items:end">
-<button id="btnStart" style="margin-top:0">START</button>
-<button id="btnSafe" class="secondary" style="margin-top:0">SAFE DRY RUN</button>
-<button id="btnRefresh" class="secondary" style="margin-top:0">REFRESH</button>
-</div>
-</div>
-<div id="msg">Ready. Start with a safe dry run.</div>
+  <h2>LIVE STATUS</h2>
+  <div class="status" id="status">Connecting...</div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="stats">
+    <div class="stat"><b id="sProcessed">0</b><span>Processed</span></div>
+    <div class="stat"><b id="sOk">0</b><span>OK</span></div>
+    <div class="stat"><b id="sFailed">0</b><span>Failed</span></div>
+    <div class="stat"><b id="sRetries">0</b><span>Retries</span></div>
+    <div class="stat"><b id="sSkipped">0</b><span>Skipped</span></div>
+    <div class="stat"><b id="sPage">1</b><span>Page</span></div>
+  </div>
+  <div class="note" id="runLine">Loading latest run...</div>
 </div>
 
 <div class="card">
-<h2>SCHEDULED AUTO · INTERVAL</h2>
-<div class="sub" id="autoState">Loading auto mode...</div>
-<div class="row" style="margin-top:10px">
-<div>
-<label>Interval</label>
-<select id="scheduleSelect">
-<option value="5">5 minutes</option>
-<option value="10">10 minutes</option>
-<option value="15">15 minutes</option>
-<option value="20" selected>20 minutes</option>
-<option value="30">30 minutes</option>
-<option value="45">45 minutes</option>
-<option value="60">1 hour</option>
-<option value="120">2 hours</option>
-<option value="custom">Custom</option>
-</select>
-</div>
-<div><label>Custom minutes (1-1440)</label><input id="scheduleCustom" type="number" min="1" max="1440" value="20"></div>
-<div style="display:flex;align-items:end"><button id="btnSaveSchedule" style="margin-top:0">SAVE INTERVAL</button></div>
-</div>
-<div style="display:flex;gap:10px;flex-wrap:wrap">
-<button id="btnAutoOff" class="secondary" style="margin-top:10px;flex:1">AUTO OFF · DRY RUN</button>
-<button id="btnAutoOn" class="danger" style="margin-top:10px;flex:1">AUTO ON · REAL RESET</button>
-</div>
-<div class="sub" id="scheduleState" style="margin-top:8px">Loading schedule...</div>
-</div>
-
-<div class="card">
-<h2>LATEST RUNS</h2>
-<table>
-<thead><tr><th>Status</th><th>Mode / Result</th><th>Time</th><th>Link</th></tr></thead>
-<tbody id="runs"><tr><td colspan="4">Loading...</td></tr></tbody>
-</table>
+  <h2>CONTROL</h2>
+  <div class="buttons">
+    <button id="startBtn">START MANUAL</button>
+    <button class="auto" id="autoBtn">START AUTO</button>
+    <button class="stop" id="stopBtn" disabled>STOP / CANCEL</button>
+  </div>
+  <details>
+    <summary>Run options</summary>
+    <div class="grid">
+      <div><label>State filter</label><input id="state" type="text" value="Faulted"></div>
+      <div><label>Delay between devices (ms)</label><input id="delay" type="number" min="0" value="30"></div>
+      <div><label>Retries after failure</label><input id="retry" type="number" min="0" value="2"></div>
+      <div><label>Retry delay (ms)</label><input id="retryDelay" type="number" min="0" value="120"></div>
+      <div><label>Summary every (entries)</label><input id="summaryEvery" type="number" min="1" value="50"></div>
+      <div><label>Max devices (0 = all)</label><input id="max" type="number" min="0" value="0"></div>
+      <div><label>Run duration (minutes)</label><input id="duration" type="number" min="0" max="18" value="18"></div>
+      <div><label>Auto scan interval (minutes)</label><input id="autoInterval" type="number" min="0" step="0.5" value="1"></div>
+      <div><label>Empty-list wait (ms)</label><input id="emptyWait" type="number" min="0" value="10000"></div>
+    </div>
+    <div class="checks">
+      <label class="check"><input id="showBrowser" type="checkbox" disabled> Show Browser</label>
+      <label class="check"><input id="dry" type="checkbox" checked> Dry run</label>
+      <label class="check"><input id="fastMode" type="checkbox" checked> Fast mode</label>
+      <label class="check"><input id="stopErr" type="checkbox"> Stop on repeated failure</label>
+    </div>
+    <div class="note">Show Browser is not available on GitHub runners. The runner always checks only Faulted devices. Max devices 0 = all currently listed Faulted devices; manual mode then stops. Only Max devices, Dry run, Fast mode, Duration and Mode are sent to GitHub; the other displayed options use the saved runner defaults.</div>
+  </details>
+  <div class="status" id="msg">Ready. Start with a safe dry run.</div>
 </div>
 
 <div class="card">
-<h2>TERMINAL</h2>
-<div class="termbar">
-<button id="btnLoadLog" class="secondary">LOAD RUN LOG</button>
-<button id="btnClearTerm" class="secondary">CLEAR</button>
-</div>
-<pre id="terminal">[ready] WashCall control terminal initialized.
-[type] Use SAFE DRY RUN first, then START with dry_run=false.</pre>
+  <h2>SCHEDULED AUTO · INTERVAL</h2>
+  <div class="sub" id="autoState">Loading auto mode...</div>
+  <div class="row">
+    <div>
+      <label>Interval</label>
+      <select id="scheduleSelect">
+        <option value="5">5 minutes</option>
+        <option value="10">10 minutes</option>
+        <option value="15">15 minutes</option>
+        <option value="20" selected>20 minutes</option>
+        <option value="30">30 minutes</option>
+        <option value="45">45 minutes</option>
+        <option value="60">1 hour</option>
+        <option value="120">2 hours</option>
+        <option value="custom">Custom</option>
+      </select>
+    </div>
+    <div><label>Custom minutes (1-1440)</label><input id="scheduleCustom" type="number" min="1" max="1440" value="20"></div>
+    <div><button id="btnSaveSchedule">SAVE INTERVAL</button></div>
+  </div>
+  <div class="buttons" style="grid-template-columns:1fr 1fr;margin-top:10px">
+    <button id="btnAutoOff" class="auto">AUTO OFF · DRY RUN</button>
+    <button id="btnAutoOn" class="danger">AUTO ON · REAL RESET</button>
+  </div>
+  <div class="sub" id="scheduleState" style="margin-top:8px">Loading schedule...</div>
 </div>
 
 <div class="card">
-<h2>QUICK LINKS</h2>
-<div class="row">
-<a href="https://github.com/${config.repo}/actions"><button class="secondary" style="margin-top:0">OPEN RUNS + ARTIFACTS</button></a>
-<a href="https://github.com/${config.repo}/settings/variables/actions"><button class="secondary" style="margin-top:0">AUTO MODE SWITCH</button></a>
+  <h2>TERMINAL</h2>
+  <div class="logbar">
+    <button id="btnLoadLog" class="secondary">LOAD RUN LOG</button>
+    <button id="btnRefresh" class="secondary">REFRESH</button>
+    <button id="btnClearTerm" class="secondary">CLEAR</button>
+    <a href="https://github.com/${config.repo}/actions" target="_blank" rel="noopener">OPEN RUNS + ARTIFACTS</a>
+    <a href="https://github.com/${config.repo}/settings/variables/actions" target="_blank" rel="noopener">AUTO MODE SWITCH</a>
+  </div>
+  <div id="log"><div class="INFO">[ready] WashCall control terminal initialized.</div><div class="INFO">[type] Use START MANUAL with Dry run ticked first.</div></div>
 </div>
+
+<div class="card">
+  <h2>LATEST RUNS</h2>
+  <table>
+    <thead><tr><th>Status</th><th>Mode / Result</th><th>Time</th><th>Link</th></tr></thead>
+    <tbody id="runs"><tr><td colspan="4">Loading...</td></tr></tbody>
+  </table>
 </div>
 
 <div class="foot">WashCall Device Reset Tool · powered by GitHub Actions</div>
@@ -508,82 +579,177 @@ pre#terminal .ok{color:var(--green)}pre#terminal .warn{color:var(--amber)}pre#te
 
 <script>
 var msg = document.getElementById("msg");
-var terminal = document.getElementById("terminal");
+var logEl = document.getElementById("log");
 var latestRunId = "";
 var lastRunKey = "";
-function setMsg(text, kind){ msg.textContent=text; msg.className=kind||""; }
-function stamp(){ return new Date().toLocaleTimeString("en-GB",{hour12:false}); }
-function termLog(text, kind){
-  var line = document.createElement("span");
-  if(kind) line.className = kind;
-  line.textContent = "[" + stamp() + "] " + text + "\\n";
-  terminal.appendChild(line);
-  terminal.scrollTop = terminal.scrollHeight;
-}
+var lastLogKey = "";
+var currentMinutes = 20;
 
-function collect(safe){
+function stamp(){ return new Date().toLocaleTimeString("en-GB",{hour12:false}); }
+function setMsg(text, kind){ msg.textContent = text; msg.className = "status" + (kind ? " " + kind : ""); }
+function normKind(kind){
+  var k = String(kind || "INFO").toUpperCase();
+  return k === "OK" || k === "WARN" || k === "ERROR" ? k : "INFO";
+}
+function appendLog(text, kind){
+  var line = document.createElement("div");
+  line.className = normKind(kind);
+  line.textContent = "[" + stamp() + "] " + text;
+  var nearBottom = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 40;
+  logEl.appendChild(line);
+  if (nearBottom) logEl.scrollTop = logEl.scrollHeight;
+}
+function renderLog(lines, key){
+  if (key === lastLogKey) return;
+  lastLogKey = key;
+  logEl.textContent = "";
+  for (var i = 0; i < lines.length; i++){
+    var upper = String(lines[i]).toUpperCase();
+    var kind = upper.indexOf("ERROR") !== -1 || upper.indexOf("FAILED") !== -1 || upper.indexOf("TRACEBACK") !== -1
+      ? "ERROR" : (upper.indexOf("WARN") !== -1 ? "WARN" : "INFO");
+    appendLog(lines[i], kind);
+  }
+}
+function firstNumber(text){
+  var out = "";
+  for (var i = 0; i < String(text).length; i++){
+    var ch = String(text)[i];
+    if (ch >= "0" && ch <= "9") out += ch;
+    else if (out) break;
+  }
+  return out ? Number(out) : 0;
+}
+function parseStats(lines){
+  var out = {processed:0, ok:0, failed:0, retries:0, skipped:0, page:1, done:0, total:1};
+  for (var i = lines.length - 1; i >= 0; i--){
+    var line = String(lines[i]);
+    if (line.indexOf("FINAL SUMMARY") !== -1 && line.indexOf("Processed:") !== -1){
+      var parts = line.split("|");
+      for (var j = 0; j < parts.length; j++){
+        var p = parts[j];
+        if (p.indexOf("Processed:") !== -1) out.processed = firstNumber(p);
+        if (p.indexOf("OK:") !== -1) out.ok = firstNumber(p);
+        if (p.indexOf("Failed:") !== -1) out.failed = firstNumber(p);
+        if (p.indexOf("Retries:") !== -1) out.retries = firstNumber(p);
+        if (p.indexOf("Skipped:") !== -1) out.skipped = firstNumber(p);
+        if (p.indexOf("Page:") !== -1) out.page = firstNumber(p);
+      }
+      break;
+    }
+  }
+  for (var k = lines.length - 1; k >= 0; k--){
+    var row = String(lines[k]);
+    if (row.indexOf("Page ") !== -1 && row.indexOf("Recorded:") !== -1){
+      var head = row.split("Page ")[1].split("|")[0].trim();
+      var halves = head.split(":");
+      out.page = firstNumber(halves[0]) || out.page;
+      var frac = String(halves[1] || "").split("/");
+      out.done = firstNumber(frac[0]);
+      out.total = firstNumber(frac[1]) || 1;
+      break;
+    }
+  }
+  return out;
+}
+function renderStats(st){
+  document.getElementById("sProcessed").textContent = st.processed;
+  document.getElementById("sOk").textContent = st.ok;
+  document.getElementById("sFailed").textContent = st.failed;
+  document.getElementById("sRetries").textContent = st.retries;
+  document.getElementById("sSkipped").textContent = st.skipped;
+  document.getElementById("sPage").textContent = st.page;
+  var total = Math.max(1, Number(st.total) || 1);
+  document.getElementById("bar").style.width = Math.min(100, (Number(st.done || 0) / total) * 100) + "%";
+}
+function collect(){
   return {
-    mode: document.getElementById("mode").value,
-    dry_run: safe ? "true" : document.getElementById("dry").value,
-    max_devices: document.getElementById("maxDevices").value,
+    mode: "manual",
+    dry_run: document.getElementById("dry").checked ? "true" : "false",
+    max_devices: document.getElementById("max").value,
     duration_minutes: document.getElementById("duration").value,
     speed: document.getElementById("fastMode").checked ? "fast" : "normal"
   };
 }
-
-async function start(safe){
-  var payload = collect(safe);
-  setMsg("Starting run...", "");
-  termLog("DISPATCH mode=" + payload.mode + " dry_run=" + payload.dry_run + " max_devices=" + payload.max_devices + " speed=" + payload.speed, "info");
+async function startMode(mode){
+  var payload = collect();
+  payload.mode = mode;
+  if (mode === "auto" && payload.dry_run === "false" && !confirm("Repeat live resets every 1 minute(s) inside this GitHub run? Live device states will change. Continue?")) return;
+  if (mode === "manual" && payload.dry_run === "false" && !confirm("Reset all currently listed Faulted devices once? Live device states will change. Continue?")) return;
+  setMsg("Starting " + mode + " run...", "");
+  appendLog("DISPATCH mode=" + mode + " dry_run=" + payload.dry_run + " max_devices=" + payload.max_devices + " speed=" + payload.speed, "INFO");
   try{
-    var res = await fetch("/api/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    var res = await fetch("/api/start", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     var data = await res.json();
-    if(!res.ok || !data.ok){
-      setMsg("ERROR: "+data.message, "err");
-      termLog("DISPATCH_FAILED " + data.message, "err");
-      return;
-    }
-    setMsg("STARTED · mode="+data.mode+" · dry_run="+data.dry_run+" · max_devices="+data.max_devices+" · speed="+data.speed+". Refreshing status...", "ok");
-    termLog("DISPATCH_OK run queued on GitHub Actions speed=" + data.speed, "ok");
+    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("DISPATCH_FAILED " + data.message, "ERROR"); return; }
+    setMsg("STARTED · mode=" + data.mode + " · dry_run=" + data.dry_run + " · max_devices=" + data.max_devices + " · speed=" + data.speed + ".", "ok");
+    appendLog("DISPATCH_OK run queued on GitHub Actions speed=" + data.speed, "OK");
     setTimeout(refresh, 2500);
   }catch(err){
-    setMsg("ERROR: "+err.message, "err");
-    termLog("DISPATCH_ERROR " + err.message, "err");
+    setMsg("ERROR: " + err.message, "err");
+    appendLog("DISPATCH_ERROR " + err.message, "ERROR");
   }
 }
-
 async function refresh(){
   try{
-    var res = await fetch("/api/status",{cache:"no-store"});
+    var res = await fetch("/api/status", {cache:"no-store"});
     var data = await res.json();
-    if(!res.ok || !data.ok){ setMsg("STATUS ERROR: "+data.message, "err"); return; }
+    if (!res.ok || !data.ok){ setMsg("STATUS ERROR: " + data.message, "err"); return; }
     var body = document.getElementById("runs");
-    if(!data.runs.length){ body.innerHTML="<tr><td colspan='4'>No runs yet.</td></tr>"; return; }
+    if (!data.runs.length){
+      body.innerHTML = "<tr><td colspan='4'>No runs yet.</td></tr>";
+      setMsg("No runs yet. Start with a safe dry run.", "");
+      return;
+    }
     body.innerHTML = data.runs.map(function(r){
-      var status = r.status + (r.conclusion ? " / "+r.conclusion : "");
-      return "<tr><td>"+status+"</td><td>"+(r.title||"")+"</td><td>"+r.created_at+"</td><td><a href='"+r.url+"' target='_blank' rel='noopener'>open</a></td></tr>";
+      var status = r.status + (r.conclusion ? " / " + r.conclusion : "");
+      return "<tr><td>" + status + "</td><td>" + (r.title || "") + "</td><td>" + r.created_at + "</td><td><a href='" + r.url + "' target='_blank' rel='noopener'>open</a></td></tr>";
     }).join("");
 
     var top = data.runs[0];
     latestRunId = String(top.id);
+    var active = top.status === "queued" || top.status === "in_progress";
     var key = top.id + "|" + top.status + "|" + (top.conclusion || "");
-    if(key !== lastRunKey){
+    document.getElementById("status").textContent = "Latest run #" + top.id + " · " + top.status + (top.conclusion ? " / " + top.conclusion : "");
+    document.getElementById("runLine").textContent = "Started " + top.created_at + " · " + (active ? "GitHub job is active." : "GitHub job finished.");
+    document.getElementById("startBtn").disabled = active;
+    document.getElementById("autoBtn").disabled = active;
+    document.getElementById("stopBtn").disabled = !active;
+    if (key !== lastRunKey){
       lastRunKey = key;
-      termLog("RUN #" + top.id + " " + top.status + (top.conclusion ? " / " + top.conclusion : ""), top.conclusion === "success" ? "ok" : "info");
+      appendLog("RUN #" + top.id + " " + top.status + (top.conclusion ? " / " + top.conclusion : ""), top.conclusion === "success" ? "OK" : "INFO");
     }
-  }catch(err){ setMsg("STATUS ERROR: "+err.message, "err"); }
+    setMsg("Latest run #" + top.id + " · " + top.status + (top.conclusion ? " / " + top.conclusion : "") + ".", active ? "" : "ok");
+
+    try{
+      var logRes = await fetch("/api/log?run_id=" + latestRunId, {cache:"no-store"});
+      var logData = await logRes.json();
+      if (logRes.ok && logData.ok){
+        renderLog(logData.lines, latestRunId + "|" + top.status + "|" + (top.conclusion || ""));
+        renderStats(parseStats(logData.lines));
+      }
+    }catch(err){}
+  }catch(err){ setMsg("STATUS ERROR: " + err.message, "err"); }
 }
-
-var currentMinutes = 20;
-
+async function cancelRun(){
+  setMsg("Cancelling active GitHub run...", "");
+  appendLog("CANCEL_REQUESTED", "WARN");
+  try{
+    var res = await fetch("/api/cancel", {method:"POST"});
+    var data = await res.json();
+    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("CANCEL_FAILED " + data.message, "ERROR"); return; }
+    setMsg(data.message, "ok");
+    appendLog("CANCEL_RESULT " + data.message, "WARN");
+    setTimeout(refresh, 2500);
+  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("CANCEL_ERROR " + err.message, "ERROR"); }
+}
 async function loadSchedule(){
   try{
-    var res = await fetch("/api/schedule",{cache:"no-store"});
+    var res = await fetch("/api/schedule", {cache:"no-store"});
     var data = await res.json();
-    if(!res.ok || !data.ok){ document.getElementById("autoState").textContent="Auto status unavailable."; return; }
+    if (!res.ok || !data.ok){ document.getElementById("autoState").textContent = "Auto status unavailable."; return; }
     currentMinutes = Number(data.minutes);
     document.getElementById("scheduleSelect").value = String(currentMinutes);
-    if(document.getElementById("scheduleSelect").value === ""){
+    if (document.getElementById("scheduleSelect").value === ""){
       document.getElementById("scheduleSelect").value = "custom";
       document.getElementById("scheduleCustom").value = String(currentMinutes);
     }
@@ -593,94 +759,79 @@ async function loadSchedule(){
     document.getElementById("scheduleState").textContent = data.last_dispatch
       ? "Last scheduled dispatch: " + data.last_dispatch
       : "Last scheduled dispatch: none yet. The Worker checks every minute.";
-    termLog("SCHEDULE interval=" + currentMinutes + "m dry_run=" + data.dry_run, "info");
+    appendLog("SCHEDULE interval=" + currentMinutes + "m dry_run=" + data.dry_run, "INFO");
   }catch(err){
-    document.getElementById("autoState").textContent="Auto status unavailable.";
-    termLog("SCHEDULE_STATUS_ERROR " + err.message, "err");
+    document.getElementById("autoState").textContent = "Auto status unavailable.";
+    appendLog("SCHEDULE_STATUS_ERROR " + err.message, "ERROR");
   }
 }
-
 async function autoMode(value){
-  if(value === "false" && !confirm("Turn on REAL RESET every " + currentMinutes + " minute(s)? This will change live device states.")) return;
+  if (value === "false" && !confirm("Turn on REAL RESET every " + currentMinutes + " minute(s)? This will change live device states.")) return;
   setMsg("Updating scheduled auto mode...", "");
-  termLog("AUTO_MODE_SET dry_run=" + value, "info");
+  appendLog("AUTO_MODE_SET dry_run=" + value, "INFO");
   try{
-    var res = await fetch("/api/auto",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dry_run:value})});
+    var res = await fetch("/api/auto", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dry_run:value})});
     var data = await res.json();
-    if(!res.ok || !data.ok){ setMsg("ERROR: "+data.message, "err"); termLog("AUTO_MODE_FAILED " + data.message, "err"); return; }
-    setMsg("AUTO UPDATED · "+data.message, "ok");
-    termLog("AUTO_MODE_OK " + data.message, "ok");
+    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("AUTO_MODE_FAILED " + data.message, "ERROR"); return; }
+    setMsg("AUTO UPDATED · " + data.message, "ok");
+    appendLog("AUTO_MODE_OK " + data.message, "OK");
     loadSchedule();
-  }catch(err){
-    setMsg("ERROR: "+err.message, "err");
-    termLog("AUTO_MODE_ERROR " + err.message, "err");
-  }
+  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("AUTO_MODE_ERROR " + err.message, "ERROR"); }
 }
-
 async function saveSchedule(){
   var choice = document.getElementById("scheduleSelect").value;
-  var minutes = choice === "custom"
-    ? Number(document.getElementById("scheduleCustom").value)
-    : Number(choice);
-  if(!Number.isFinite(minutes) || minutes < 1 || minutes > 1440){
+  var minutes = choice === "custom" ? Number(document.getElementById("scheduleCustom").value) : Number(choice);
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440){
     setMsg("ERROR: minutes must be between 1 and 1440.", "err");
-    termLog("SCHEDULE_INVALID " + minutes, "err");
+    appendLog("SCHEDULE_INVALID " + minutes, "ERROR");
     return;
   }
   setMsg("Saving interval...", "");
-  termLog("SCHEDULE_SET minutes=" + minutes, "info");
+  appendLog("SCHEDULE_SET minutes=" + minutes, "INFO");
   try{
-    var res = await fetch("/api/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({minutes:minutes})});
+    var res = await fetch("/api/schedule", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({minutes:minutes})});
     var data = await res.json();
-    if(!res.ok || !data.ok){ setMsg("ERROR: "+data.message, "err"); termLog("SCHEDULE_FAILED " + data.message, "err"); return; }
-    setMsg("INTERVAL SAVED · "+data.message, "ok");
-    termLog("SCHEDULE_OK " + data.message, "ok");
+    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("SCHEDULE_FAILED " + data.message, "ERROR"); return; }
+    setMsg("INTERVAL SAVED · " + data.message, "ok");
+    appendLog("SCHEDULE_OK " + data.message, "OK");
     loadSchedule();
-  }catch(err){
-    setMsg("ERROR: "+err.message, "err");
-    termLog("SCHEDULE_ERROR " + err.message, "err");
-  }
+  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("SCHEDULE_ERROR " + err.message, "ERROR"); }
 }
-
 async function loadLog(){
-  if(!latestRunId){ setMsg("No run selected yet. Refresh first.", "err"); return; }
+  if (!latestRunId){ setMsg("No run selected yet. Refresh first.", "err"); return; }
   setMsg("Loading log for run #" + latestRunId + "...", "");
-  termLog("LOG_LOAD run=" + latestRunId, "info");
+  appendLog("LOG_LOAD run=" + latestRunId, "INFO");
   try{
-    var res = await fetch("/api/log?run_id=" + latestRunId,{cache:"no-store"});
+    var res = await fetch("/api/log?run_id=" + latestRunId, {cache:"no-store"});
     var data = await res.json();
-    if(!res.ok || !data.ok){ setMsg("ERROR: "+data.message, "err"); termLog("LOG_FAILED " + data.message, "err"); return; }
+    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("LOG_FAILED " + data.message, "ERROR"); return; }
     var lines = data.lines.slice(-150);
-    for(var i=0; i<lines.length; i++){
-      var kind = /ERROR|FAILED|Traceback/i.test(lines[i]) ? "err" : (/WARN/i.test(lines[i]) ? "warn" : "");
-      termLog(lines[i], kind);
-    }
+    renderLog(lines, "manual|" + latestRunId + "|" + Date.now());
+    renderStats(parseStats(data.lines));
     setMsg("LOG LOADED · " + data.file + " (" + lines.length + " lines).", "ok");
-  }catch(err){
-    setMsg("ERROR: "+err.message, "err");
-    termLog("LOG_ERROR " + err.message, "err");
-  }
+  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("LOG_ERROR " + err.message, "ERROR"); }
 }
-
-document.getElementById("btnStart").onclick=function(){start(false)};
-document.getElementById("btnSafe").onclick=function(){start(true)};
-document.getElementById("btnRefresh").onclick=refresh;
-document.getElementById("btnAutoOff").onclick=function(){autoMode("true")};
-document.getElementById("btnAutoOn").onclick=function(){autoMode("false")};
-document.getElementById("btnSaveSchedule").onclick=saveSchedule;
-document.getElementById("btnLoadLog").onclick=loadLog;
-document.getElementById("btnClearTerm").onclick=function(){ terminal.textContent=""; };
-document.getElementById("scheduleSelect").onchange=function(){
-  if(this.value === "custom") document.getElementById("scheduleCustom").focus();
+document.getElementById("startBtn").onclick = function(){ startMode("manual"); };
+document.getElementById("autoBtn").onclick = function(){ startMode("auto"); };
+document.getElementById("stopBtn").onclick = cancelRun;
+document.getElementById("btnRefresh").onclick = refresh;
+document.getElementById("btnAutoOff").onclick = function(){ autoMode("true"); };
+document.getElementById("btnAutoOn").onclick = function(){ autoMode("false"); };
+document.getElementById("btnSaveSchedule").onclick = saveSchedule;
+document.getElementById("btnLoadLog").onclick = loadLog;
+document.getElementById("btnClearTerm").onclick = function(){ logEl.textContent = ""; lastLogKey = ""; };
+document.getElementById("scheduleSelect").onchange = function(){
+  if (this.value === "custom") document.getElementById("scheduleCustom").focus();
 };
 refresh();
 loadSchedule();
-setInterval(refresh, 15000);
+setInterval(refresh, 10000);
 setInterval(loadSchedule, 60000);
 </script>
 </body>
 </html>`;
 }
+
 
 export default {
   async fetch(request, env) {
@@ -691,6 +842,9 @@ export default {
     }
     if (url.pathname === "/api/start" && request.method === "POST") {
       return handleStart(request, env);
+    }
+    if (url.pathname === "/api/cancel" && request.method === "POST") {
+      return handleCancel(env);
     }
     if (url.pathname === "/api/status") {
       return handleStatus(env);

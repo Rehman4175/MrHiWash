@@ -61,28 +61,30 @@ If you rebuild from scratch, add the two Secrets in GitHub, then run:
 
 DAILY USE
 ---------
-1. Open the single link on phone or PC. Leave FAST MODE ticked for a quick run.
-2. Tap SAFE DRY RUN first. The TERMINAL shows dispatch and run status.
-3. Tap LOAD RUN LOG to see the real run log inside the page.
-4. Max devices is 0 by default, which processes all Faulted devices. Use 1 only
+1. Open the single link on phone or PC. Leave DRY RUN and FAST MODE ticked.
+2. Tap START MANUAL for one safe pass. The TERMINAL shows dispatch, run status
+   and the latest log lines automatically.
+3. Max devices is 0 by default, which processes all Faulted devices. Use 1 only
    for a small live test. Check artifacts in the RUNS table before a bigger run.
-6. For automatic runs, set the interval and tap AUTO ON for real resets, or
+4. Tap STOP / CANCEL while a job is active if you need to cancel it. This is a
+   GitHub job cancel, not a graceful in-job STOP.
+5. For automatic runs, set the interval and tap AUTO ON for real resets, or
    AUTO OFF to keep scheduled runs in safe dry-run mode.
-7. Changing the interval restarts the countdown from that moment.
+6. Changing the interval restarts the countdown from that moment.
 
 TERMINAL
 --------
 The TERMINAL panel is the dark console-style area. It shows timestamped control
-events and run-status changes. LOAD RUN LOG appends the latest GitHub Actions
-log lines directly into it. CLEAR empties the panel.
+events and run-status changes, and reloads the newest GitHub Actions log lines
+while a run is active. LOAD RUN LOG reloads the log on demand. CLEAR empties it.
 
 SAFETY NOTES
 ------------
 - Never commit config.json. The workflow creates it from Secrets during the run.
 - Secrets are masked in logs. The workflow never prints the password or token.
 - Scheduled runs can be delayed by a minute or two while GitHub queues jobs.
-- There is no live STOP button on GitHub. Cancel the run in the Actions tab; the
-  18-minute timer requests a graceful stop before the job times out.
+- STOP / CANCEL on the page cancels the active GitHub job. There is no graceful
+  in-job STOP; the 18-minute timer is the normal safety limit.
 - Each job is a fresh VM, so logs and CSV files do not carry over. Download the
   artifact "washcall-run-N" if you need history.
 - Anyone with the Worker URL can start runs and switch AUTO ON. Keep it private.
