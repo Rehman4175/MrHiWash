@@ -511,7 +511,7 @@ function stamp(){ return new Date().toLocaleTimeString("en-GB",{hour12:false}); 
 function termLog(text, kind){
   var line = document.createElement("span");
   if(kind) line.className = kind;
-  line.textContent = "[" + stamp() + "] " + text + "\n";
+  line.textContent = "[" + stamp() + "] " + text + "\\n";
   terminal.appendChild(line);
   terminal.scrollTop = terminal.scrollHeight;
 }
