@@ -8,8 +8,10 @@ remote:
 
   LIVE STATUS      Latest GitHub run, progress bar and parsed run counters.
   LIVE FAULTED COUNT  Dashboard Faulted count with All/Running/Free/Offline/Online.
-                   REFRESH COUNT runs a safe count-only GitHub job; no reset.
+                   REFRESH COUNT first reads the latest run log; if there is no
+                   fresh count it runs a safe count-only job, never a reset.
   START MANUAL     One pass over all currently listed Faulted devices, then stop.
+                   Refuses to start while another non-count run is active.
   START AUTO       Repeat cycles inside one GitHub job until STOP / CANCEL.
   STOP / CANCEL    Cancels the active GitHub job. GitHub cannot stop gracefully.
   DRY RUN          Ticked by default. Untick only for a live reset run.

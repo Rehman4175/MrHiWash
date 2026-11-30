@@ -179,15 +179,20 @@ async function handleScheduled(env) {
     return;
   }
 
-  await dispatchWorkflow(env, {
-    mode: "manual",
-    dry_run: dryRun,
-    duration_minutes: "18",
-    max_devices: "0",
-    speed: "fast",
-  });
-  await setVariable(env, "WASHCALL_LAST_AUTO_DISPATCH", now.toISOString());
-  console.log("SCHEDULED_DISPATCH_OK dry_run=" + dryRun + " interval=" + minutes);
+  const stamp = now.toISOString();
+  try {
+    await setVariable(env, "WASHCALL_LAST_AUTO_DISPATCH", stamp);
+    await dispatchWorkflow(env, {
+      mode: "manual",
+      dry_run: dryRun,
+      duration_minutes: "18",
+      max_devices: "0",
+      speed: "fast",
+    });
+    console.log("SCHEDULED_DISPATCH_OK dry_run=" + dryRun + " interval=" + minutes);
+  } catch (err) {
+    console.error("SCHEDULED_DISPATCH_FAILED " + String(err.message || err));
+  }
 }
 
 async function handleStart(request, env) {
@@ -206,6 +211,32 @@ async function handleStart(request, env) {
   const config = repoConfig(env);
 
   try {
+    const runsData = await githubFetch(
+      "repos/" +
+        config.repo +
+        "/actions/workflows/" +
+        config.workflow +
+        "/runs?per_page=10",
+      env
+    );
+    const active = (runsData.workflow_runs || []).find(function (run) {
+      if (!/^(queued|in_progress|waiting)$/.test(run.status)) return false;
+      return !/\bcount\b/i.test(String(run.display_title || ""));
+    });
+    if (active) {
+      return jsonResponse(
+        {
+          ok: false,
+          message:
+            "A GitHub run is already active (#" +
+            active.id +
+            "). Wait for it to finish or press STOP / CANCEL.",
+          run_id: active.id,
+        },
+        409
+      );
+    }
+
     await dispatchWorkflow(env, {
       mode: mode,
       dry_run: String(dryRun),
@@ -438,7 +469,18 @@ async function syncPendingCount(env) {
   return false;
 }
 
-async function syncCountFromLatestRun(env) {
+async function syncCountFromLatestRun(env, force) {
+  const lastSync = await getVariable(env, "WASHCALL_COUNT_LAST_SYNC", "");
+  const lastSyncMs = lastSync ? new Date(lastSync).getTime() : Number.NaN;
+  if (
+    !force &&
+    !Number.isNaN(lastSyncMs) &&
+    Date.now() - lastSyncMs < 30000
+  ) {
+    return false;
+  }
+  await setVariable(env, "WASHCALL_COUNT_LAST_SYNC", new Date().toISOString());
+
   const config = repoConfig(env);
   let data = {};
   try {
@@ -469,10 +511,12 @@ async function syncCountFromLatestRun(env) {
   return true;
 }
 
-async function handleCount(env) {
+async function handleCount(request, env) {
   try {
     const pending = await syncPendingCount(env);
-    await syncCountFromLatestRun(env);
+    const syncRequested =
+      new URL(request.url).searchParams.get("sync") === "1";
+    if (syncRequested) await syncCountFromLatestRun(env, true);
     const countText = await getVariable(env, "WASHCALL_FAULTED_COUNT", "");
     const infoText = await getVariable(env, "WASHCALL_COUNT_INFO", "{}");
     const updated = await getVariable(env, "WASHCALL_COUNT_UPDATED", "");
@@ -521,16 +565,32 @@ async function handleCountDispatch(env) {
 
 async function handleScheduledCount(env) {
   try {
+    try {
+      await syncCountFromLatestRun(env, false);
+    } catch (err) {
+      console.error("COUNT_SYNC_FAILED " + String(err.message || err));
+    }
+
     const last = await getVariable(env, "WASHCALL_LAST_COUNT_REFRESH", "");
     const lastMs = last ? new Date(last).getTime() : Number.NaN;
     if (!Number.isNaN(lastMs) && Date.now() - lastMs < 10 * 60000) return;
-    const response = await handleCountDispatch(env);
-    const data = await response.json();
-    if (!data.ok) throw new Error(data.message);
+
     await setVariable(env, "WASHCALL_LAST_COUNT_REFRESH", new Date().toISOString());
-    console.log("SCHEDULED_COUNT_REFRESH_OK");
+    try {
+      const response = await handleCountDispatch(env);
+      const data = await response.json();
+      if (!data.ok) throw new Error(data.message);
+      console.log("SCHEDULED_COUNT_REFRESH_OK");
+    } catch (err) {
+      try {
+        await deleteVariable(env, "WASHCALL_LAST_COUNT_REFRESH");
+      } catch (ignored) {}
+      console.error(
+        "SCHEDULED_COUNT_REFRESH_FAILED " + String(err.message || err)
+      );
+    }
   } catch (err) {
-    console.error("SCHEDULED_COUNT_REFRESH_FAILED " + String(err.message || err));
+    console.error("SCHEDULED_COUNT_ERROR " + String(err.message || err));
   }
 }
 
@@ -922,24 +982,42 @@ async function loadCount(){
     return {ok:false};
   }
 }
+function watchCount(){
+  document.getElementById("countTime").textContent = "Counting on GitHub...";
+  var tries = 0;
+  var timer = setInterval(async function(){
+    tries += 1;
+    var state = await loadCount();
+    if ((state && state.ok && !state.pending && state.count !== null) || tries >= 18){
+      clearInterval(timer);
+      setMsg(tries >= 18 ? "Count refresh is taking longer than expected." : "Live Faulted count updated.", "ok");
+    }
+  }, 5000);
+}
 async function refreshCount(){
   setMsg("Refreshing live Faulted count...", "");
   appendLog("COUNT_REFRESH_REQUESTED", "INFO");
   try{
+    var syncRes = await fetch("/api/count?sync=1", {cache:"no-store"});
+    var syncData = await syncRes.json();
+    if (syncRes.ok && syncData.ok && syncData.count !== null &&
+        syncData.updated_at && syncData.updated_at !== lastCountUpdated){
+      paintCount(syncData);
+      lastCountUpdated = syncData.updated_at;
+      appendLog("FAULTED_COUNT " + syncData.count + " total=" + syncData.total + " running=" + syncData.running, "OK");
+      setMsg("Live Faulted count updated from the latest run.", "ok");
+      return;
+    }
+    if (syncData && syncData.pending){
+      setMsg("Count refresh is already running...", "ok");
+      watchCount();
+      return;
+    }
     var res = await fetch("/api/count", {method:"POST"});
     var data = await res.json();
     if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("COUNT_REFRESH_FAILED " + data.message, "ERROR"); return; }
     setMsg(data.message, "ok");
-    document.getElementById("countTime").textContent = "Counting on GitHub...";
-    var tries = 0;
-    var timer = setInterval(async function(){
-      tries += 1;
-      var state = await loadCount();
-      if ((state && state.ok && !state.pending && state.count !== null) || tries >= 18){
-        clearInterval(timer);
-        setMsg(tries >= 18 ? "Count refresh is taking longer than expected." : "Live Faulted count updated.", "ok");
-      }
-    }, 5000);
+    watchCount();
   }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("COUNT_REFRESH_ERROR " + err.message, "ERROR"); }
 }
 async function refresh(){
@@ -1106,7 +1184,7 @@ export default {
       return handleCountDispatch(env);
     }
     if (url.pathname === "/api/count") {
-      return handleCount(env);
+      return handleCount(request, env);
     }
     if (url.pathname === "/api/status") {
       return handleStatus(env);

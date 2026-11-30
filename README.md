@@ -8,8 +8,8 @@ This page opens the tool directly. Use `START MANUAL` for one pass over all
 Faulted devices, `START AUTO` for repeat cycles, and `STOP / CANCEL` to cancel an
 active GitHub job. `LIVE FAULTED COUNT` shows the dashboard count and updates
 during runs; `REFRESH COUNT` runs a safe count-only job and never resets a
-device. `AUTO ON` / `AUTO OFF`
-control scheduled auto. The interval is changeable on the page (default 20
+device. `START MANUAL` is refused while another run is active, and
+`AUTO ON` / `AUTO OFF` control scheduled auto. The interval is changeable on the page (default 20
 minutes, up to 1 hour or more). `DRY RUN` and `FAST MODE` are ticked by default.
 No laptop or separate app is needed. The GitHub token stays server-side in the
 Cloudflare Worker.

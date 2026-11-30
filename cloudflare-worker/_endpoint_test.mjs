@@ -8,6 +8,7 @@ const vars = {
   WASHCALL_LAST_AUTO_DISPATCH: '',
 };
 let dispatchCount = 0;
+let activeRun = false;
 
 const logZip = new Uint8Array(zipSync({ '0_reset.txt': strToU8('[12:00:01] INFO start\n[12:00:02] OK done\n[12:00:03] FAULTED_COUNT 14 total=3207 running=340 free=1733 offline=1118 online=2 source=body\n') }));
 
@@ -49,7 +50,11 @@ globalThis.fetch = async (url, options = {}) => {
     return new Response('{}', { status: 200 });
   }
   if (target.includes('/runs')) {
-    return new Response(JSON.stringify({ workflow_runs: [{ id: 42, status: 'completed', conclusion: 'success', display_title: 'title', created_at: new Date().toISOString(), html_url: 'https://example/run' }] }), { status: 200 });
+    const runs = [{ id: 42, status: 'completed', conclusion: 'success', display_title: 'count | dry=true', created_at: new Date().toISOString(), html_url: 'https://example/run' }];
+    if (activeRun) {
+      runs.unshift({ id: 43, status: 'in_progress', conclusion: null, display_title: 'manual | dry=false', created_at: new Date().toISOString(), html_url: 'https://example/run' });
+    }
+    return new Response(JSON.stringify({ workflow_runs: runs }), { status: 200 });
   }
   return new Response('{}', { status: 200 });
 };
@@ -68,6 +73,11 @@ const startResult = await call('/api/start', post({ mode: 'manual', dry_run: 'fa
 assert.equal(startResult.data.dry_run, false);
 assert.equal(startResult.data.speed, 'fast');
 assert.equal((await call('/api/status')).data.runs.length, 1);
+activeRun = true;
+const blockedStart = await call('/api/start', post({ mode: 'manual', dry_run: 'false' }));
+assert.equal(blockedStart.status, 409);
+assert.equal(blockedStart.data.ok, false);
+activeRun = false;
 assert.equal((await call('/api/auto', post({ dry_run: false }))).data.dry_run, 'false');
 assert.equal(vars.WASHCALL_DRY_RUN, 'false');
 assert.equal((await call('/api/schedule', post({ minutes: 60 }))).data.minutes, 60);
@@ -103,6 +113,9 @@ assert.equal(countResult.data.count, 14);
 assert.equal(countResult.data.total, 3207);
 assert.equal(countResult.data.running, 340);
 assert.equal(countResult.data.pending, false);
+const syncCount = await call('/api/count?sync=1');
+assert.equal(syncCount.data.ok, true);
+assert.equal(syncCount.data.count, 14);
 
 const html = await (await worker.fetch(new Request('https://worker.example/'), env)).text();
 assert.ok(html.includes('<title>WashCall Control - Online</title>'));

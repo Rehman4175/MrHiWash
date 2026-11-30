@@ -1,4 +1,5 @@
 name: WashCall Reset - Manual / Scheduled Auto
+run-name: "${{ inputs.mode }} | dry=${{ inputs.dry_run }} | max=${{ inputs.max_devices }} | speed=${{ inputs.speed }}"
 
 # Keep this repository PUBLIC to use GitHub's free, unlimited standard Linux
 # runners. Private repositories only get the small monthly free allowance.
