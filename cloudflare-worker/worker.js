@@ -918,21 +918,6 @@ a{color:#8fd3ff}
 </div>
 
 <div class="card">
-  <h2>LIVE FAULTED COUNT</h2>
-  <div class="countline"><b id="faultedCount">--</b><span>Faulted devices on the dashboard</span></div>
-  <div class="countmeta">
-    <span>All <b id="cTotal">--</b></span>
-    <span>Running <b id="cRunning">--</b></span>
-    <span>Free <b id="cFree">--</b></span>
-    <span>Offline <b id="cOffline">--</b></span>
-    <span>Online <b id="cOnline">--</b></span>
-  </div>
-  <div class="note" id="countTime">Loading live count...</div>
-  <button class="secondary" id="btnRefreshCount">REFRESH COUNT</button>
-  <div class="note">Refresh reads the dashboard with a safe count-only GitHub job. It never resets a device. The Worker also refreshes this automatically every minute. If DRY RUN is ticked, no device is reset, so this number will not fall after a run.</div>
-</div>
-
-<div class="card">
   <h2>CONTROL</h2>
   <div class="buttons">
     <button id="startBtn">START MANUAL</button>
@@ -1155,77 +1140,7 @@ async function startMode(mode){
     appendLog("DISPATCH_ERROR " + err.message, "ERROR");
   }
 }
-var lastCountUpdated = "";
-function paintCount(data){
-  document.getElementById("faultedCount").textContent = data.count === null || data.count === undefined ? "--" : data.count;
-  document.getElementById("cTotal").textContent = data.total === null || data.total === undefined ? "--" : data.total;
-  document.getElementById("cRunning").textContent = data.running === null || data.running === undefined ? "--" : data.running;
-  document.getElementById("cFree").textContent = data.free === null || data.free === undefined ? "--" : data.free;
-  document.getElementById("cOffline").textContent = data.offline === null || data.offline === undefined ? "--" : data.offline;
-  document.getElementById("cOnline").textContent = data.online === null || data.online === undefined ? "--" : data.online;
-  if (!data.updated_at){
-    document.getElementById("countTime").textContent = data.pending ? "Counting on GitHub..." : "No count yet. Press REFRESH COUNT.";
-  } else {
-    document.getElementById("countTime").textContent = "Updated " + data.updated_at + (data.pending ? " · Refresh in progress..." : "");
-  }
-}
-async function loadCount(){
-  try{
-    var res = await fetch("/api/count", {cache:"no-store"});
-    var data = await res.json();
-    if (!res.ok || !data.ok){
-      document.getElementById("countTime").textContent = "Count unavailable: " + data.message;
-      return {ok:false};
-    }
-    paintCount(data);
-    if (data.updated_at && data.updated_at !== lastCountUpdated){
-      lastCountUpdated = data.updated_at;
-      appendCountLog("FAULTED_COUNT " + data.count + " total=" + data.total + " running=" + data.running, "OK");
-    }
-    return data;
-  }catch(err){
-    document.getElementById("countTime").textContent = "Count unavailable: " + err.message;
-    return {ok:false};
-  }
-}
-function watchCount(){
-  document.getElementById("countTime").textContent = "Counting on GitHub...";
-  var tries = 0;
-  var timer = setInterval(async function(){
-    tries += 1;
-    var state = await loadCount();
-    if ((state && state.ok && !state.pending && state.count !== null) || tries >= 18){
-      clearInterval(timer);
-      setMsg(tries >= 18 ? "Count refresh is taking longer than expected." : "Live Faulted count updated.", "ok");
-    }
-  }, 5000);
-}
-async function refreshCount(){
-  setMsg("Refreshing live Faulted count...", "");
-  appendCountLog("COUNT_REFRESH_REQUESTED", "INFO");
-  try{
-    var syncRes = await fetch("/api/count?sync=1", {cache:"no-store"});
-    var syncData = await syncRes.json();
-    if (syncRes.ok && syncData.ok && syncData.count !== null &&
-        syncData.updated_at && syncData.updated_at !== lastCountUpdated){
-      paintCount(syncData);
-      lastCountUpdated = syncData.updated_at;
-      appendCountLog("FAULTED_COUNT " + syncData.count + " total=" + syncData.total + " running=" + syncData.running, "OK");
-      setMsg("Live Faulted count updated from the latest run.", "ok");
-      return;
-    }
-    if (syncData && syncData.pending){
-      setMsg("Count refresh is already running...", "ok");
-      watchCount();
-      return;
-    }
-    var res = await fetch("/api/count", {method:"POST"});
-    var data = await res.json();
-    if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendCountLog("COUNT_REFRESH_FAILED " + data.message, "ERROR"); return; }
-    setMsg(data.message, "ok");
-    watchCount();
-  }catch(err){ setMsg("ERROR: " + err.message, "err"); appendCountLog("COUNT_REFRESH_ERROR " + err.message, "ERROR"); }
-}
+
 async function refresh(){
   try{
     var res = await fetch("/api/status", {cache:"no-store"});
@@ -1379,8 +1294,7 @@ async function loadLog(){
 document.getElementById("startBtn").onclick = function(){ startMode("manual"); };
 document.getElementById("autoBtn").onclick = function(){ startMode("auto"); };
 document.getElementById("stopBtn").onclick = cancelRun;
-document.getElementById("btnRefresh").onclick = function(){ refresh(); loadCount(); };
-document.getElementById("btnRefreshCount").onclick = refreshCount;
+document.getElementById("btnRefresh").onclick = function(){ refresh(); };
 document.getElementById("btnAutoOff").onclick = function(){ autoMode("true"); };
 document.getElementById("btnAutoOn").onclick = function(){ autoMode("false"); };
 document.getElementById("btnSaveSchedule").onclick = saveSchedule;
@@ -1396,10 +1310,8 @@ document.getElementById("scheduleSelect").onchange = function(){
 };
 refresh();
 loadSchedule();
-loadCount();
 setInterval(refresh, 10000);
 setInterval(loadSchedule, 60000);
-setInterval(loadCount, 10000);
 </script>
 </body>
 </html>`;
