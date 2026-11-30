@@ -549,7 +549,17 @@ async function handleLog(request, env) {
       lines: lines.slice(-300),
     });
   } catch (err) {
-    return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
+    const message = String(err.message || err);
+    if (/HTTP 404|HTTP 409|Not Found|not available|No text log/i.test(message)) {
+      return jsonResponse({
+        ok: true,
+        run_id: runId,
+        file: "run-log.txt",
+        lines: [],
+        pending: true,
+      });
+    }
+    return jsonResponse({ ok: false, message: message }, 502);
   }
 }
 

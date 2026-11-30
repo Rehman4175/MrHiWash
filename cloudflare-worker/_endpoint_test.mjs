@@ -17,6 +17,9 @@ globalThis.fetch = async (url, options = {}) => {
   const body = options.body ? JSON.parse(options.body) : {};
 
   if (target.includes('/logs')) {
+    if (target.includes('/999')) {
+      return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+    }
     return new Response(logZip, { status: 200, headers: { 'Content-Type': 'application/zip' } });
   }
   if (target.includes('/actions/variables/')) {
@@ -70,6 +73,9 @@ assert.equal(vars.WASHCALL_DRY_RUN, 'false');
 assert.equal((await call('/api/schedule', post({ minutes: 60 }))).data.minutes, 60);
 assert.equal(vars.WASHCALL_SCHEDULE_MINUTES, '60');
 assert.equal((await call('/api/log?run_id=42')).data.lines.length, 3);
+const pendingLog = await call('/api/log?run_id=999');
+assert.equal(pendingLog.data.ok, true);
+assert.deepEqual(pendingLog.data.lines, []);
 const cancelResult = await call('/api/cancel', post({}));
 assert.equal(cancelResult.data.ok, true);
 assert.equal(cancelResult.data.cancelled, false);
