@@ -544,6 +544,19 @@ async function handleCount(request, env) {
 }
 
 async function handleCountDispatch(env) {
+  const existing = await getVariable(env, "WASHCALL_COUNT_STARTED", "");
+  if (existing) {
+    const existingMs = new Date(existing).getTime();
+    if (!Number.isNaN(existingMs) && Date.now() - existingMs < 5 * 60000) {
+      return jsonResponse({
+        ok: true,
+        pending: true,
+        message: "A live Faulted count refresh is already running.",
+      });
+    }
+    await deleteVariable(env, "WASHCALL_COUNT_STARTED");
+  }
+
   const started = new Date(Date.now() - 3000).toISOString();
   try {
     await setVariable(env, "WASHCALL_COUNT_STARTED", started);

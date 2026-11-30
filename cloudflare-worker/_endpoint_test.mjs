@@ -106,6 +106,9 @@ assert.equal(dispatchCount, 3, 'scheduled dispatches should skip before their in
 const countDispatch = await call('/api/count', post({}));
 assert.equal(countDispatch.data.ok, true);
 assert.ok(vars.WASHCALL_COUNT_STARTED);
+const duplicateCount = await call('/api/count', post({}));
+assert.equal(duplicateCount.data.pending, true);
+assert.equal(dispatchCount, 3, 'duplicate count refresh should not dispatch');
 const countResult = await call('/api/count');
 assert.equal(vars.WASHCALL_COUNT_STARTED, undefined);
 assert.equal(vars.WASHCALL_COUNT_RUN_ID, '42');
