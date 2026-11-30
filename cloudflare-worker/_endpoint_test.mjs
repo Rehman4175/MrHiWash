@@ -12,7 +12,7 @@ let activeRun = false;
 let activeCountRun = false;
 let canceledIds = [];
 
-const logZip = new Uint8Array(zipSync({ '0_reset.txt': strToU8('2026-11-30T12:00:00Z ##[group]Run python\n2026-11-30T12:00:00Z [command]/usr/bin/git config --local --unset-all extraheader\n2026-11-30T12:00:00Z Node.js 20 is deprecated\n2026-11-30T12:00:01Z [12:00:01] STATUS Manual run: starting...\n2026-11-30T12:00:02Z [12:00:02] Chrome ready.\n2026-11-30T12:00:03Z [12:00:03] FAULTED_COUNT 14 total=3207 running=340 free=1733 offline=1118 online=2 source=body\n2026-11-30T12:00:04Z Cleaning up orphan processes\n') }));
+const logZip = new Uint8Array(zipSync({ '0_reset.txt': strToU8('2026-11-30T12:00:00Z ##[group]Run python\n2026-11-30T12:00:00Z [command]/usr/bin/git config --local --unset-all extraheader\n2026-11-30T12:00:00Z [12:00:00] "CONFIG_READY dry_run=%s max_devices=%s speed=%s"\n2026-11-30T12:00:00Z Node.js 20 is deprecated\n2026-11-30T12:00:01Z [12:00:01] STATUS Manual run: starting...\n2026-11-30T12:00:02Z [12:00:02] Chrome ready.\n2026-11-30T12:00:03Z [12:00:03] FAULTED_COUNT 14 total=3207 running=340 free=1733 offline=1118 online=2 source=body\n2026-11-30T12:00:04Z Cleaning up orphan processes\n') }));
 
 globalThis.fetch = async (url, options = {}) => {
   const target = String(url);
@@ -107,6 +107,7 @@ assert.equal(cleanLog.length, 3, 'runner setup and cleanup lines must be filtere
 assert.ok(cleanLog.every(line => !line.includes('##[') && !line.includes('Node.js') && !line.includes('git config')));
 assert.ok(cleanLog.some(line => line.includes('FAULTED_COUNT 14')));
 assert.ok(cleanLog.every(line => /^\[\d{2}:\d{2}:\d{2}\] /.test(line)), 'original run times must be kept');
+assert.ok(cleanLog.every(line => !line.includes('%s')), 'source-code echo lines must be filtered out');
 const pendingLog = await call('/api/log?run_id=999');
 assert.equal(pendingLog.data.ok, true);
 assert.deepEqual(pendingLog.data.lines, []);

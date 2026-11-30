@@ -520,7 +520,7 @@ function cleanLogLines(lines) {
     /artifact|upload-artifact/i,
     /retention-days|compression-level|if-no-files-found|include-hidden-files/i,
     /Successfully installed|Requirement already satisfied/i,
-    /^"CONFIG_READY dry_run=%s/,
+    /CONFIG_READY dry_run=%s/,
   ];
   const out = [];
   for (let i = 0; i < lines.length; i++) {
