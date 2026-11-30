@@ -1,0 +1,64 @@
+# WashCall Device Reset Tool
+
+Selenium-based tool for the MrHiWash / Haier WashCall platform. It signs in,
+filters devices by state (default: `Faulted`) and resets each matching device:
+
+`Reset Device State` → `Save Changes` → confirm `Whether to Confirm reset`
+
+Every processed device gets one CSV row. Re-seen devices update the same row.
+Progress summaries are printed every 50 entries and a detailed final summary is
+written at the end of each run.
+
+## Two ways to use it
+
+### 1. Windows desktop / phone web remote
+See [README.txt](README.txt), [INSTALL.txt](INSTALL.txt) and
+[SERVER_SETUP.txt](SERVER_SETUP.txt).
+
+```bat
+run.bat          :: desktop GUI
+start_web.bat    :: phone web remote on the local network
+```
+
+### 2. GitHub Actions online (manual + every 20 minutes)
+See [GITHUB_ACTIONS.txt](GITHUB_ACTIONS.txt) for full setup.
+
+- `workflow_dispatch` → **Run workflow** for a manual one-pass run.
+- `schedule` → automatic run every 20 minutes (UTC).
+- `headless_runner.py` runs the same engine without Tkinter.
+
+This repository is public so GitHub's standard Linux runners are free.
+`config.json` is never committed. The workflow creates it from encrypted
+repository Secrets at run time.
+
+## Required GitHub Secrets
+
+| Secret | Value |
+|---|---|
+| `WASHCALL_PHONE` | 10-digit phone / user ID |
+| `WASHCALL_PASSWORD` | account password |
+
+Optional:
+
+| Secret / Variable | Purpose |
+|---|---|
+| `WASHCALL_WEB_TOKEN` | only if `web_app.py` is also used |
+| `WASHCALL_DRY_RUN` | repository Variable: `true` (safe default) or `false` for real resets |
+| `WASHCALL_AUTO_INTERVAL_MINUTES` | repository Variable for `mode=auto` inside a run |
+
+## Safety
+
+- Start with `dry_run=true` and `max_devices=1`.
+- GitHub jobs are limited to 6 hours; this workflow uses a 19-minute timeout to
+  fit the 20-minute schedule.
+- There is no live STOP button on GitHub. Cancel the run in the Actions tab.
+- Logs and `logs/entries_*.csv` are attached to every run as artifacts.
+- Keep `config.json` private. It is excluded by `.gitignore`.
+
+## Main files
+
+- `washcall_reset_tool.py` — desktop GUI and engine
+- `headless_runner.py` — GUI-free CLI runner
+- `web_app.py` — phone web remote
+- `.github/workflows/washcall.yml` — manual / 20-minute workflow
+- `GITHUB_ACTIONS.txt` — complete online setup guide

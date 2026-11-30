@@ -1,0 +1,83 @@
+WashCall Device Reset Tool - Portable Install (Windows)
+=======================================================
+
+Fastest way
+-----------
+1. Copy WashCallResetTool_Portable.zip to the other laptop.
+2. Extract it anywhere, for example:
+   C:\Users\<name>\Desktop\WashCallResetTool
+3. Double-click install.bat.
+4. Enter Phone / User ID and Password when asked. The password is hidden while
+   typing and is saved only into config.json on that laptop.
+5. When installation finishes, choose Y to open the tool, or later use:
+   - run.bat        desktop GUI
+   - start_web.bat  phone web remote
+
+What install.bat does
+---------------------
+- Finds Python 3.9+ or installs Python 3.12 (user install; no admin needed when
+  winget/user installer is available).
+- Installs/upgrades pip.
+- Installs Selenium from the included vendor\selenium wheels first; if those do
+  not match the target Python, it installs from the internet.
+- Finds Google Chrome or installs it (winget first, direct installer fallback).
+- Creates logs\ and debug\ folders.
+- Creates config.json locally if it is missing (credentials are NOT inside zip).
+- Creates Desktop shortcuts:
+  "WashCall Reset Tool" and "WashCall Web Remote".
+- Verifies the Python files compile.
+
+Safe check without changing anything
+-------------------------------------
+Open Command Prompt in the extracted folder and run:
+
+    install.bat --check
+
+It prints OK / MISSING for Python, Selenium, Chrome, required files and offline
+wheels. It does not install or write anything.
+
+Internet requirement
+--------------------
+First install needs internet to download Python/Chrome if they are missing.
+Selenium wheels are bundled, so Selenium itself usually installs offline.
+Chrome must be 64-bit Windows. Selenium Manager downloads the matching
+ChromeDriver on first run, so internet is needed once for that too.
+
+Credentials / privacy
+---------------------
+- The zip deliberately contains config.example.json, NOT config.json.
+- config.json is created on the target laptop and is never sent to the phone by
+  the web app.
+- To change credentials later: edit config.json, or delete it and run
+  install.bat again.
+
+Recommended first run
+---------------------
+1. Open run.bat.
+2. Click "Test Login".
+3. Tick "Dry run" and click START MANUAL.
+4. Check logs\entries_*.csv.
+5. Untick "Dry run", set Max devices = 1 for a small real test, then run the
+   full job after confirming the result.
+6. For continuous operation set Max devices = 0 and click START AUTO. It repeats
+   the fresh Faulted search/reset cycle until STOP is pressed. The gap between
+   cycles is "Auto scan interval (minutes)" (default 1.0; 0.5 = 30 seconds).
+7. If the Faulted list is empty, no empty pages are opened. Auto mode waits
+   "Empty-list wait (ms)" (default 60000 = 1 minute), then refreshes the search.
+8. "Show Browser" is OFF by default, so Chrome stays hidden with no popups.
+   Tick it whenever you want to watch the browser. The old "Keep browser open"
+   option stays removed; Chrome is always closed after the run/cycle.
+
+Online GitHub Actions (optional)
+--------------------------------
+The zip contains headless_runner.py and .github/workflows/washcall.yml. Upload
+the folder to a PUBLIC GitHub repo (do not upload config.json), add repository
+Secrets WASHCALL_PHONE and WASHCALL_PASSWORD, then use Actions > Run workflow
+for a manual one-pass run. The included schedule runs every 20 minutes. Logs and
+CSV records are attached to each run as artifacts. See GITHUB_ACTIONS.txt for
+the full setup and safety notes.
+
+Launcher without installer
+--------------------------
+If Python/Selenium/Chrome are already installed, just use run.bat or
+start_web.bat. They auto-detect Python from PATH or common install folders.

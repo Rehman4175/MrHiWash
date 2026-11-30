@@ -1,0 +1,129 @@
+name: WashCall Reset - Manual or 20-min Auto
+
+# Keep this repository PUBLIC to use GitHub's free, unlimited standard Linux
+# runners. Private repositories only get the small monthly free allowance.
+# Never commit config.json. Credentials come from repository Secrets below.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "manual = one pass; auto = repeat cycles inside this run"
+        required: true
+        default: "manual"
+        type: choice
+        options:
+          - manual
+          - auto
+      dry_run:
+        description: "true = safe test only; false = perform real resets"
+        required: true
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      duration_minutes:
+        description: "Graceful stop after N minutes (18 = safe for 20-min schedule)"
+        required: false
+        default: "18"
+      max_devices:
+        description: "0 = all devices; use 1 for a limited live test"
+        required: false
+        default: "0"
+  schedule:
+    # UTC. Every 20 minutes. GitHub may delay scheduled runs a few minutes.
+    - cron: "*/20 * * * *"
+
+concurrency:
+  group: washcall-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'schedule' }}
+
+permissions:
+  contents: read
+
+env:
+  RUN_MODE: ${{ github.event.inputs.mode || 'manual' }}
+  DRY_RUN: ${{ github.event.inputs.dry_run || vars.WASHCALL_DRY_RUN || 'true' }}
+  DURATION_MINUTES: ${{ github.event.inputs.duration_minutes || '18' }}
+  MAX_DEVICES: ${{ github.event.inputs.max_devices || '0' }}
+  AUTO_INTERVAL_MINUTES: ${{ vars.WASHCALL_AUTO_INTERVAL_MINUTES || '1.0' }}
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Selenium
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Create local config from Secrets
+        env:
+          WASHCALL_PHONE: ${{ secrets.WASHCALL_PHONE }}
+          WASHCALL_PASSWORD: ${{ secrets.WASHCALL_PASSWORD }}
+          WASHCALL_WEB_TOKEN: ${{ secrets.WASHCALL_WEB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          required = ("WASHCALL_PHONE", "WASHCALL_PASSWORD")
+          missing = [name for name in required if not os.environ.get(name, "").strip()]
+          if missing:
+              raise SystemExit("Missing GitHub Secrets: " + ", ".join(missing))
+
+          def as_bool(value):
+              return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+          with open("config.example.json", encoding="utf-8") as fh:
+              cfg = json.load(fh)
+
+          cfg["phone"] = os.environ["WASHCALL_PHONE"].strip()
+          cfg["password"] = os.environ["WASHCALL_PASSWORD"]
+          cfg["web_token"] = os.environ.get("WASHCALL_WEB_TOKEN", "").strip()
+          cfg["show_browser"] = False
+          cfg["dry_run"] = as_bool(os.environ.get("DRY_RUN", "true"))
+          try:
+              cfg["max_devices"] = max(0, int(os.environ.get("MAX_DEVICES", "0") or 0))
+          except ValueError:
+              cfg["max_devices"] = 0
+          try:
+              cfg["auto_interval_minutes"] = max(
+                  0.0, float(os.environ.get("AUTO_INTERVAL_MINUTES", "1.0") or 1.0)
+              )
+          except ValueError:
+              cfg["auto_interval_minutes"] = 1.0
+
+          with open("config.json", "w", encoding="utf-8") as fh:
+              json.dump(cfg, fh, indent=2, ensure_ascii=False)
+
+          print("CONFIG_READY dry_run=%s max_devices=%s" % (cfg["dry_run"], cfg["max_devices"]))
+          PY
+
+      - name: Run headless automation
+        run: |
+          python headless_runner.py \
+            --mode "$RUN_MODE" \
+            --dry-run "$DRY_RUN" \
+            --max-devices "$MAX_DEVICES" \
+            --auto-interval-minutes "$AUTO_INTERVAL_MINUTES" \
+            --duration-minutes "$DURATION_MINUTES"
+
+      - name: Upload logs and entry records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: washcall-run-${{ github.run_number }}
+          path: |
+            logs/
+            debug/
+          if-no-files-found: ignore
+          retention-days: 14

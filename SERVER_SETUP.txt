@@ -1,0 +1,142 @@
+WashCall Web Remote - Always-on Server Setup
+============================================
+
+Goal
+----
+Run the same reset automation on a VPS/server so your laptop can be switched off
+and your phone can control the job from anywhere through a browser.
+
+Important: the phone is only a remote control. Chrome + Selenium must run on the
+server. Therefore the server must stay on.
+
+Files used
+----------
+web_app.py        Web remote server (standard library only, no Flask needed)
+start_web.bat     Windows launcher
+start_web.sh      Linux/macOS launcher
+config.json       Keeps credentials + web_port + web_token locally on the server
+logs/             Run logs and per-entry CSV records (downloadable from phone)
+
+1) Prepare the server (Ubuntu/Debian example)
+---------------------------------------------
+sudo apt update
+sudo apt install -y python3 python3-pip wget
+
+# Install Google Chrome if it is not already installed:
+wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+sudo apt install -y ./google-chrome-stable_current_amd64.deb
+
+python3 -m pip install selenium
+
+python3 -c "import selenium; print(selenium.__version__)"
+google-chrome --version
+
+2) Copy this folder to the server
+---------------------------------
+From your laptop (example):
+
+scp -r "C:\Users\EX-792\WashCallResetTool" user@YOUR_SERVER:/opt/washcall
+
+On the server, restrict the credentials file:
+
+chmod 600 /opt/washcall/config.json
+
+3) Configure it on the server
+-----------------------------
+Edit config.json:
+
+nano /opt/washcall/config.json
+
+Recommended server values:
+  "show_browser": false
+  "auto_interval_minutes": 1.0   (Auto scan interval in minutes; 0.5 = 30 seconds)
+  "empty_wait_ms": 60000
+  "web_port": 8765
+  "web_token": ""      (leave empty; the app generates a random 8-character token)
+
+"show_browser": false keeps Chrome hidden on the server (no popups). Set it to
+true only for local debugging with a desktop session. The old "keep_browser_open"
+key is ignored; Chrome is always closed after the run/cycle.
+
+Do NOT paste your password into chat or shared tickets. It stays in this file on
+the server. If you copy the folder, config.json travels with it.
+
+4) Start the web remote
+-----------------------
+cd /opt/washcall
+python3 web_app.py
+
+The console prints URLs like:
+
+  Access URL (this computer): http://127.0.0.1:8765/?token=abcd1234
+  Access URL (phone / remote): http://SERVER_IP:8765/?token=abcd1234
+
+For a quick test on the same network, open the second URL on your phone.
+
+5) Use it from outside (HTTPS recommended)
+------------------------------------------
+Do not expose raw HTTP port 8765 to the internet. Put it behind a reverse proxy
+with HTTPS. Easiest option is Caddy:
+
+  washcall.example.com {
+      reverse_proxy 127.0.0.1:8765
+  }
+
+Then open on the phone:
+
+  https://washcall.example.com/?token=abcd1234
+
+With Nginx + Certbot, proxy_pass to http://127.0.0.1:8765 and open only ports
+80/443 in the firewall. Keep 8765 private.
+
+6) Run as a service (optional but recommended)
+----------------------------------------------
+Create /etc/systemd/system/washcall-web.service:
+
+  [Unit]
+  Description=WashCall Web Remote
+  After=network-online.target
+
+  [Service]
+  Type=simple
+  WorkingDirectory=/opt/washcall
+  ExecStart=/usr/bin/python3 /opt/washcall/web_app.py
+  Restart=always
+  RestartSec=5
+  User=washcall
+
+  [Install]
+  WantedBy=multi-user.target
+
+Then:
+
+sudo useradd -m -s /bin/bash washcall
+sudo systemctl daemon-reload
+sudo systemctl enable --now washcall-web
+sudo journalctl -u washcall-web -f
+
+7) Phone workflow
+-----------------
+1. Open the HTTPS URL with the token.
+2. Expand "Run options" if needed. Tick "Dry run" for a safe test.
+3. Tap START MANUAL for one pass, or START AUTO to keep looping until STOP.
+   For a real run, confirm the prompt. Keep Max devices = 0 for auto mode.
+   Empty list: the server waits "Empty-list wait (ms)" (default 60000) and then
+   refreshes; it does not click through empty pages.
+4. Watch live status, progress, stats and log. Tap STOP any time. With
+   "Show Browser" off, Chrome stays hidden; tick it only for local debugging.
+5. Download the entry record CSV / run log from the Live Log card.
+
+Security notes
+--------------
+- config.json contains the password in plain text. Keep it 600-root/user-only.
+- The token in the URL is the access password. Keep the URL private.
+- To rotate the token, set "web_token": "" in config.json and restart web_app.py.
+- Use HTTPS; a token over plain HTTP can be captured on public networks.
+- If the site blocks VPS/datacenter IPs or asks for an OTP, the server may need a
+  residential IP or manual OTP handling.
+
+Laptop
+------
+Once this is running on the server, your laptop can be fully shut down. The
+phone talks to the server, and the server performs the full reset process.

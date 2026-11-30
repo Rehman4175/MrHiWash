@@ -1,0 +1,74 @@
+GitHub Actions - Online Manual / 20-Minute Auto Setup
+====================================================
+
+This folder includes a GitHub Actions workflow and a GUI-free runner:
+
+  .github/workflows/washcall.yml   Scheduled/manual workflow
+  headless_runner.py               Runs the same engine without Tkinter
+  .gitignore                       Keeps config.json, logs and debug out of Git
+
+The workflow gives you two ways to run online:
+
+1. MANUAL - click "Run workflow" from GitHub on your phone or PC. It performs one
+   pass. Choose dry_run=true first for a safe listing, then false for real resets.
+2. AUTO - the included schedule runs every 20 minutes (UTC). Each scheduled run
+   is a fresh virtual machine and performs one pass. You can also select
+   mode=auto in "Run workflow" to repeat cycles inside one 18-minute run.
+
+Important: GitHub-hosted jobs can run for a maximum of 6 hours, but this workflow
+uses a 19-minute timeout so it fits the 20-minute schedule. If you want a longer
+manual auto-run, increase "timeout-minutes" in the workflow file.
+
+Costs
+-----
+GitHub Actions standard Linux runners are FREE and UNLIMITED for PUBLIC
+repositories. Private repositories only get a small monthly free allowance
+($12 included compute on GitHub Free, about 2,000 Linux minutes). Keep the repo
+public if you want 100% free GitHub usage.
+
+Setup steps
+-----------
+1. Create a new PUBLIC repository on GitHub.
+2. Upload all files from this folder EXCEPT config.json (the portable zip already
+   excludes it). Make sure the hidden ".github" folder and its workflow file are
+   uploaded too.
+3. In the repo: Settings > Secrets and variables > Actions > New repository secret
+   Add these secrets (values are encrypted and never shown again):
+     WASHCALL_PHONE      10-digit phone / user ID
+     WASHCALL_PASSWORD   account password
+   Optional:
+     WASHCALL_WEB_TOKEN  only needed if you also run web_app.py somewhere
+4. Optional repository Variables:
+     WASHCALL_DRY_RUN                  true  (safe default) or false (real resets)
+     WASHCALL_AUTO_INTERVAL_MINUTES    1.0   (used only for mode=auto)
+5. Open the Actions tab, approve/enable the workflow, then open
+   "WashCall Reset - Manual or 20-min Auto".
+6. Tap "Run workflow" and choose:
+     mode: manual or auto
+     dry_run: true for test, false for real resets
+     duration_minutes: 18
+     max_devices: 0 for all devices, or 1 for a small live test
+
+Phone workflow
+--------------
+Open the GitHub mobile web page for the repo > Actions > the workflow >
+"Run workflow". After the run finishes, open the run and download the artifact
+"washcall-run-N". It contains logs/run_*.log, logs/entries_*.csv and debug/.
+
+Safety notes
+------------
+- Never commit config.json. The workflow creates it from Secrets during the run.
+- Secrets are masked in logs. The workflow never prints the password or token.
+- Scheduled runs may start a few minutes late when GitHub is busy.
+- There is no persistent phone page and no graceful STOP button on GitHub. To end
+  a run early, cancel it in the Actions tab; the runner's 18-minute timer also
+  requests a graceful stop before the job times out.
+- A new runner is created for every job, so logs, CSV files and browser state do
+  not carry over. Download artifacts if you need history.
+- If you need live START/STOP and persistent logs, use a small VPS instead
+  (see SERVER_SETUP.txt).
+
+How to stop the 20-minute schedule
+----------------------------------
+Edit .github/workflows/washcall.yml and remove the "schedule:" block, or disable
+the workflow in the Actions tab.
