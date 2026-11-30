@@ -1119,6 +1119,9 @@ export default {
     if (url.pathname === "/" || url.pathname === "/index.html") {
       return htmlResponse(page(env));
     }
+    if (url.pathname === "/favicon.ico") {
+      return new Response(null, { status: 204 });
+    }
     return new Response("Not found", { status: 404 });
   },
 

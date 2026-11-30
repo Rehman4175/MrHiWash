@@ -114,5 +114,7 @@ assert.ok(html.includes('Fast mode'));
 assert.ok(html.includes('Max devices (0 = all)'));
 assert.ok(html.includes('id="max" type="number" min="0" value="0"'));
 assert.ok(html.includes('id="dry" type="checkbox" checked'));
+const favicon = await worker.fetch(new Request('https://worker.example/favicon.ico'), env);
+assert.equal(favicon.status, 204);
 
 console.log('WORKER_SCHEDULE_TERMINAL_TEST_OK', dispatchCount);
