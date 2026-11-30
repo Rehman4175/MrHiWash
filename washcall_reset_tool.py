@@ -508,6 +508,16 @@ class ResetAutomation:
         self.emit("FAULTED_COUNT", {"count": count, **{k: result.get(k) for k in ("total","running","free","offline","online","source")}})
         return {"ok": True, "count": count, **result}
 
+    def emit_live_count(self, phase: str) -> None:
+        """Refresh the dashboard count without failing the device run."""
+        try:
+            self.get_faulted_count()
+        except Exception as exc:
+            self.log(
+                "LIVE_COUNT_UNAVAILABLE (%s): %s" % (phase, one_line(exc, 140)),
+                "WARN",
+            )
+
     # ---------------------------------------------------------------- login
     def login(self) -> None:
         d = self.driver
@@ -1686,6 +1696,7 @@ class ResetAutomation:
                 self.stats()
                 self.start_browser()
                 self.login()
+                self.emit_live_count("cycle %d before" % cycle)
                 self.apply_filter_and_search()
 
                 processed_ids: set[str] = set()
@@ -1833,6 +1844,8 @@ class ResetAutomation:
                     if not self.next_page():
                         self.log("No further page found. Work complete.", "INFO")
                         break
+
+                self.emit_live_count("cycle %d after" % cycle)
 
                 if self.check_stop():
                     if max_devices and self.processed >= max_devices:

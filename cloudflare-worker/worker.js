@@ -120,6 +120,17 @@ async function setVariable(env, name, value) {
   }
 }
 
+async function deleteVariable(env, name) {
+  const config = repoConfig(env);
+  const path = "repos/" + config.repo + "/actions/variables/" + name;
+  try {
+    await githubFetch(path, env, { method: "DELETE" });
+  } catch (err) {
+    const message = String(err.message || err);
+    if (!/Not Found|404/i.test(message)) throw err;
+  }
+}
+
 async function dispatchWorkflow(env, inputs) {
   const config = repoConfig(env);
   return githubFetch(
@@ -363,6 +374,37 @@ async function fetchRunLogLines(env, runId) {
   return new TextDecoder().decode(files[name]).split(/\r?\n/).filter(Boolean);
 }
 
+function parseCountLines(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    const match = line.match(/FAULTED_COUNT\s+(\d+)/);
+    if (!match) continue;
+    const info = { count: Number(match[1]) };
+    const pairs = {
+      total: /total=(\d+)/,
+      running: /running=(\d+)/,
+      free: /free=(\d+)/,
+      offline: /offline=(\d+)/,
+      online: /online=(\d+)/,
+    };
+    Object.keys(pairs).forEach(function (key) {
+      const found = line.match(pairs[key]);
+      if (found) info[key] = Number(found[1]);
+    });
+    const source = line.match(/source=(\S+)/);
+    info.source = source ? source[1] : "log";
+    return info;
+  }
+  return null;
+}
+
+async function storeCountInfo(env, info, runId) {
+  await setVariable(env, "WASHCALL_FAULTED_COUNT", String(info.count));
+  await setVariable(env, "WASHCALL_COUNT_INFO", JSON.stringify(info));
+  await setVariable(env, "WASHCALL_COUNT_UPDATED", new Date().toISOString());
+  if (runId) await setVariable(env, "WASHCALL_COUNT_RUN_ID", String(runId));
+}
+
 async function syncPendingCount(env) {
   const started = await getVariable(env, "WASHCALL_COUNT_STARTED", "");
   if (!started) return false;
@@ -387,40 +429,50 @@ async function syncPendingCount(env) {
   try {
     lines = await fetchRunLogLines(env, run.id);
   } catch (err) {
-    await setVariable(env, "WASHCALL_COUNT_STARTED", "");
+    await deleteVariable(env, "WASHCALL_COUNT_STARTED");
     return false;
   }
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i];
-    const match = line.match(/FAULTED_COUNT\s+(\d+)/);
-    if (!match) continue;
-    const info = { count: Number(match[1]) };
-    const pairs = {
-      total: /total=(\d+)/,
-      running: /running=(\d+)/,
-      free: /free=(\d+)/,
-      offline: /offline=(\d+)/,
-      online: /online=(\d+)/,
-    };
-    Object.keys(pairs).forEach(function (key) {
-      const found = line.match(pairs[key]);
-      if (found) info[key] = Number(found[1]);
-    });
-    const source = line.match(/source=(\S+)/);
-    info.source = source ? source[1] : "log";
-    await setVariable(env, "WASHCALL_FAULTED_COUNT", String(info.count));
-    await setVariable(env, "WASHCALL_COUNT_INFO", JSON.stringify(info));
-    await setVariable(env, "WASHCALL_COUNT_UPDATED", new Date().toISOString());
-    await setVariable(env, "WASHCALL_COUNT_STARTED", "");
-    return false;
-  }
-  await setVariable(env, "WASHCALL_COUNT_STARTED", "");
+  const info = parseCountLines(lines);
+  if (info) await storeCountInfo(env, info, run.id);
+  await deleteVariable(env, "WASHCALL_COUNT_STARTED");
   return false;
+}
+
+async function syncCountFromLatestRun(env) {
+  const config = repoConfig(env);
+  let data = {};
+  try {
+    data = await githubFetch(
+      "repos/" + config.repo + "/actions/workflows/" + config.workflow + "/runs?per_page=10",
+      env
+    );
+  } catch (err) {
+    return false;
+  }
+  const run = (data.workflow_runs || [])[0];
+  if (!run) return false;
+
+  const storedRun = await getVariable(env, "WASHCALL_COUNT_RUN_ID", "");
+  const storedCount = await getVariable(env, "WASHCALL_FAULTED_COUNT", "");
+  if (run.status === "completed" && String(run.id) === storedRun && storedCount) return false;
+
+  let lines = [];
+  try {
+    lines = await fetchRunLogLines(env, run.id);
+  } catch (err) {
+    return false;
+  }
+  const info = parseCountLines(lines);
+  if (!info) return false;
+  if (String(info.count) === storedCount && String(run.id) === storedRun) return false;
+  await storeCountInfo(env, info, run.id);
+  return true;
 }
 
 async function handleCount(env) {
   try {
     const pending = await syncPendingCount(env);
+    await syncCountFromLatestRun(env);
     const countText = await getVariable(env, "WASHCALL_FAULTED_COUNT", "");
     const infoText = await getVariable(env, "WASHCALL_COUNT_INFO", "{}");
     const updated = await getVariable(env, "WASHCALL_COUNT_UPDATED", "");
@@ -461,7 +513,7 @@ async function handleCountDispatch(env) {
     return jsonResponse({ ok: true, message: "Live Faulted count refresh started." });
   } catch (err) {
     try {
-      await setVariable(env, "WASHCALL_COUNT_STARTED", "");
+      await deleteVariable(env, "WASHCALL_COUNT_STARTED");
     } catch (ignored) {}
     return jsonResponse({ ok: false, message: String(err.message || err) }, 502);
   }

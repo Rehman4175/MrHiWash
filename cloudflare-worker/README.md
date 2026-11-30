@@ -28,12 +28,15 @@ LIVE COUNT
 ----------
 REFRESH COUNT dispatches the workflow with mode=count. That job only logs in,
 opens the dashboard and records `FAULTED_COUNT ...` in its log; it never clicks
-Reset Device State. The Worker reads that log and stores the latest count in
-repository variables:
+Reset Device State. Normal manual/auto runs also write `FAULTED_COUNT ...` before
+and after each cycle, so the page updates while devices are being reset. The
+Worker reads the newest run log and stores the latest count in repository
+variables:
 
   WASHCALL_FAULTED_COUNT           latest Faulted number
   WASHCALL_COUNT_INFO              JSON with total/running/free/offline/online
   WASHCALL_COUNT_UPDATED           ISO timestamp of the last successful count
+  WASHCALL_COUNT_RUN_ID            GitHub run that supplied the latest count
   WASHCALL_COUNT_STARTED           set while a count job is being refreshed
   WASHCALL_LAST_COUNT_REFRESH      cron throttle (10 minutes)
 

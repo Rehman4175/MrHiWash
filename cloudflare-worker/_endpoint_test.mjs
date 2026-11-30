@@ -29,6 +29,10 @@ globalThis.fetch = async (url, options = {}) => {
       vars[name] = String(body.value ?? '');
       return new Response('{}', { status: 200 });
     }
+    if (method === 'DELETE') {
+      delete vars[name];
+      return new Response(null, { status: 204 });
+    }
   }
   if (target.includes('/actions/variables') && method === 'POST') {
     vars[body.name] = String(body.value ?? '');
@@ -87,6 +91,8 @@ const countDispatch = await call('/api/count', post({}));
 assert.equal(countDispatch.data.ok, true);
 assert.ok(vars.WASHCALL_COUNT_STARTED);
 const countResult = await call('/api/count');
+assert.equal(vars.WASHCALL_COUNT_STARTED, undefined);
+assert.equal(vars.WASHCALL_COUNT_RUN_ID, '42');
 assert.equal(countResult.data.count, 14);
 assert.equal(countResult.data.total, 3207);
 assert.equal(countResult.data.running, 340);
