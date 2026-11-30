@@ -83,8 +83,10 @@ TERMINAL
 --------
 The TERMINAL panel has two tabs. RUN TERMINAL shows manual/auto runs; COUNT
 TERMINAL shows count-only jobs. Switching tabs never stops a run and one log
-never overwrites the other. LOAD RUN LOG reloads the log for the active tab and
-CLEAR empties only that tab.
+never overwrites the other. GitHub setup/cleanup lines are filtered out so the
+real device-processing lines and FINAL SUMMARY are always visible, with the
+original run time on each line. LOAD RUN LOG reloads the active tab and CLEAR
+empties only that tab.
 
 SAFETY NOTES
 ------------

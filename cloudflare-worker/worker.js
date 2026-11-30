@@ -466,6 +466,75 @@ async function fetchRunLogLines(env, runId) {
   return new TextDecoder().decode(files[name]).split(/\r?\n/).filter(Boolean);
 }
 
+function cleanLogLines(lines) {
+  const allowed = [
+    /CONFIG_READY /,
+    /RUN_CONFIG /,
+    /RUN_LOG_FILE /,
+    /ENTRY_RECORD /,
+    /Speed profile:/,
+    /Mode: /,
+    /Browser view:/,
+    /DRY RUN is ON/,
+    /STATUS /,
+    /STATS /,
+    /RECORD #\d+/,
+    /FAULTED_COUNT/,
+    /COUNT_MODE_DONE/,
+    /HEADLESS_RUN_DONE/,
+    /FINAL SUMMARY \|/,
+    /No entries failed/,
+    /No further page found/,
+    /Next page: \d+/,
+    /Page \d+: \d+ device/,
+    /Search complete/,
+    /Chrome ready/,
+    /Signing in/,
+    /Login successful/,
+    /Opening login page/,
+    /Selecting country flag/,
+    /Selected flag/,
+    /Login payload user prepared/,
+    /Applying state filter/,
+    /Opening Device Management page/,
+    /State dropdown set/,
+    /Clicking Search/,
+    /Reading live Faulted count/,
+    /Opening dashboard for live Faulted count/,
+    /Finished\./,
+    /LIVE_COUNT_UNAVAILABLE/,
+    /\bERROR\b/,
+    /\bWARN\b/,
+  ];
+  const excluded = [
+    /##\[/,
+    /\[command\]/,
+    /WASHCALL_(PHONE|PASSWORD|TOKEN)/,
+    /DeprecationWarning/i,
+    /Node\.js \d+ is deprecated/i,
+    /^shell:/i,
+    /^env:/i,
+    /pythonLocation|PKG_CONFIG_PATH|Python[23]?_ROOT_DIR|LD_LIBRARY_PATH/i,
+    /Post job cleanup|Cleaning up orphan processes|Temporarily overriding HOME/i,
+    /safe\.directory|submodule foreach|git config|extraheader|remote\.origin\.url/i,
+    /artifact|upload-artifact/i,
+    /retention-days|compression-level|if-no-files-found|include-hidden-files/i,
+    /Successfully installed|Requirement already satisfied/i,
+  ];
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    let line = String(lines[i])
+      .replace(/\x1b\[[0-9;]*m/g, "")
+      .replace(/^\d{4}-\d{2}-\d{2}T[^\s]+\s*/, "")
+      .trim();
+    if (!line) continue;
+    if (excluded.some(function (re) { return re.test(line); })) continue;
+    if (!allowed.some(function (re) { return re.test(line); })) continue;
+    out.push(line);
+  }
+  return out;
+}
+
 function parseCountLines(lines) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
@@ -676,7 +745,7 @@ async function handleLog(request, env) {
     return jsonResponse({ ok: false, message: "Missing run_id." }, 400);
   }
   try {
-    const lines = await fetchRunLogLines(env, runId);
+    const lines = cleanLogLines(await fetchRunLogLines(env, runId));
     return jsonResponse({
       ok: true,
       run_id: runId,
@@ -955,6 +1024,7 @@ var activeCountRunId = "";
 var lastRunKey = "";
 var lastLogKey = "";
 var lastCountLogKey = "";
+var lastScheduleKey = "";
 var activeTerminal = "run";
 var currentMinutes = 20;
 
@@ -964,10 +1034,10 @@ function normKind(kind){
   var k = String(kind || "INFO").toUpperCase();
   return k === "OK" || k === "WARN" || k === "ERROR" ? k : "INFO";
 }
-function appendTo(el, text, kind){
+function appendTo(el, text, kind, when){
   var line = document.createElement("div");
   line.className = normKind(kind);
-  line.textContent = "[" + stamp() + "] " + text;
+  line.textContent = "[" + (when || stamp()) + "] " + text;
   var nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 40;
   el.appendChild(line);
   if (nearBottom) el.scrollTop = el.scrollHeight;
@@ -984,7 +1054,12 @@ function logKind(line){
 function renderInto(el, lines, key, lastKey){
   if (key === lastKey) return lastKey;
   el.textContent = "";
-  for (var i = 0; i < lines.length; i++) appendTo(el, lines[i], logKind(lines[i]));
+  for (var i = 0; i < lines.length; i++){
+    var raw = String(lines[i]);
+    var timed = raw.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
+    if (timed) appendTo(el, timed[2], logKind(timed[2]), timed[1]);
+    else appendTo(el, raw, logKind(raw));
+  }
   return key;
 }
 function renderLog(lines, key){ lastLogKey = renderInto(logEl, lines, key, lastLogKey); }
@@ -1239,7 +1314,11 @@ async function loadSchedule(){
     document.getElementById("scheduleState").textContent = data.last_dispatch
       ? "Last scheduled dispatch: " + data.last_dispatch
       : "Last scheduled dispatch: none yet. The Worker checks every minute.";
-    appendLog("SCHEDULE interval=" + currentMinutes + "m dry_run=" + data.dry_run, "INFO");
+    var scheduleKey = currentMinutes + "|" + data.dry_run;
+    if (scheduleKey !== lastScheduleKey){
+      lastScheduleKey = scheduleKey;
+      appendLog("SCHEDULE interval=" + currentMinutes + "m dry_run=" + data.dry_run, "INFO");
+    }
   }catch(err){
     document.getElementById("autoState").textContent = "Auto status unavailable.";
     appendLog("SCHEDULE_STATUS_ERROR " + err.message, "ERROR");

@@ -19,7 +19,8 @@ remote:
   REFRESH          Reloads run status and the latest terminal log.
   TERMINAL         Two separate dark panels: RUN TERMINAL for manual/auto runs
                    and COUNT TERMINAL for count-only jobs. Neither overwrites
-                   the other, so a count refresh never hides a reset run log.
+                   the other. GitHub setup/cleanup noise is filtered out, and
+                   original run timestamps are kept on each log line.
   LOAD RUN LOG     Reloads the real GitHub Actions log into the active terminal.
   AUTO OFF         Sets WASHCALL_DRY_RUN=true; scheduled runs only list devices.
   AUTO ON          Sets WASHCALL_DRY_RUN=false; scheduled runs reset live.
