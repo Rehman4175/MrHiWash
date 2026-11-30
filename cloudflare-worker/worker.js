@@ -939,7 +939,7 @@ a{color:#8fd3ff}
     </div>
     <div class="checks">
       <label class="check"><input id="showBrowser" type="checkbox" disabled> Show Browser</label>
-      <label class="check"><input id="dry" type="checkbox" checked> Dry run</label>
+      <label class="check"><input id="dry" type="checkbox"> Dry run</label>
       <label class="check"><input id="fastMode" type="checkbox" checked> Fast mode</label>
       <label class="check"><input id="stopErr" type="checkbox"> Stop on repeated failure</label>
     </div>
