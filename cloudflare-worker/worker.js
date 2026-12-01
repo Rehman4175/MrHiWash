@@ -921,7 +921,6 @@ a{color:#8fd3ff}
   <h2>CONTROL</h2>
   <div class="buttons">
     <button id="startBtn">START MANUAL</button>
-    <button class="auto" id="autoBtn">START AUTO</button>
     <button class="stop" id="stopBtn" disabled>STOP / CANCEL</button>
   </div>
   <details>
@@ -1175,7 +1174,6 @@ async function refresh(){
     document.getElementById("status").textContent = label + " #" + top.id + " · " + top.status + (top.conclusion ? " / " + top.conclusion : "");
     document.getElementById("runLine").textContent = "Started " + top.created_at + " · " + (active ? "Reset run active." : (activeCountRunId ? "Count job active; reset controls stay available." : "No reset run active."));
     document.getElementById("startBtn").disabled = active;
-    document.getElementById("autoBtn").disabled = active;
     document.getElementById("stopBtn").disabled = !((active || activeCountRunId) || data.dry_run === "false");
     if (key !== lastRunKey){
       lastRunKey = key;
@@ -1310,7 +1308,6 @@ async function loadLog(){
   }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("LOG_ERROR " + err.message, "ERROR"); }
 }
 document.getElementById("startBtn").onclick = function(){ startMode("manual"); };
-document.getElementById("autoBtn").onclick = function(){ startMode("auto"); };
 document.getElementById("stopBtn").onclick = cancelRun;
 document.getElementById("btnRefresh").onclick = function(){ refresh(); };
 document.getElementById("btnAutoOff").onclick = function(){ autoMode("true"); };
