@@ -970,8 +970,8 @@ a{color:#8fd3ff}
     <div><button id="btnSaveSchedule">SAVE INTERVAL</button></div>
   </div>
   <div class="buttons" style="grid-template-columns:1fr 1fr;margin-top:10px">
-    <button id="btnAutoOff" class="auto">AUTO OFF · DRY RUN</button>
-    <button id="btnAutoOn" class="danger">AUTO ON · REAL RESET</button>
+    <button id="btnAutoOff" class="auto">STOP AUTO · DRY RUN</button>
+    <button id="btnAutoOn" class="danger">START AUTO · LIVE RESET</button>
   </div>
   <div class="sub" id="scheduleState" style="margin-top:8px">Loading schedule...</div>
 </div>
@@ -1016,6 +1016,7 @@ var lastCountLogKey = "";
 var lastScheduleKey = "";
 var activeTerminal = "run";
 var currentMinutes = 20;
+var autoModeOn = false;
 
 function stamp(){ return new Date().toLocaleTimeString("en-GB",{hour12:false}); }
 function setMsg(text, kind){ msg.textContent = text; msg.className = "status" + (kind ? " " + kind : ""); }
@@ -1204,6 +1205,22 @@ async function refresh(){
   }catch(err){ setMsg("STATUS ERROR: " + err.message, "err"); }
 }
 async function cancelRun(){
+  // If auto mode is ON but no GitHub run is active, stop auto mode instead
+  if (!activeResetRunId && !activeCountRunId && autoModeOn){
+    setMsg("Stopping auto mode...", "");
+    appendLog("CANCEL_REQUESTED kind=auto", "WARN");
+    try{
+      var res = await fetch("/api/auto", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dry_run:"true"})});
+      var data = await res.json();
+      if (!res.ok || !data.ok){ setMsg("ERROR: " + data.message, "err"); appendLog("CANCEL_FAILED " + data.message, "ERROR"); return; }
+      setMsg("AUTO STOPPED · Safe mode enabled", "ok");
+      appendLog("CANCEL_RESULT AUTO STOPPED", "WARN");
+      autoModeOn = false;
+      loadSchedule();
+      return;
+    }catch(err){ setMsg("ERROR: " + err.message, "err"); appendLog("CANCEL_ERROR " + err.message, "ERROR"); }
+  }
+  
   var kind = activeResetRunId ? "reset" : (activeCountRunId ? "count" : "all");
   setMsg("Cancelling active " + (kind === "all" ? "" : kind + " ") + "GitHub run...", "");
   appendLog("CANCEL_REQUESTED kind=" + kind, "WARN");
@@ -1227,6 +1244,7 @@ async function loadSchedule(){
       document.getElementById("scheduleSelect").value = "custom";
       document.getElementById("scheduleCustom").value = String(currentMinutes);
     }
+    autoModeOn = data.dry_run === "false";
     document.getElementById("autoState").textContent = data.dry_run === "true"
       ? "Current: DRY RUN every " + currentMinutes + " minute(s) (safe)."
       : "Current: REAL RESET every " + currentMinutes + " minute(s) (live).";
