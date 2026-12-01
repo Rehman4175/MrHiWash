@@ -835,7 +835,16 @@ function page(env) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>WashCall Control - Online</title>
+<title>WashCall Control</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WashCall Control">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0f15">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
 :root{--bg:#0a0f15;--panel:#121a24;--panel2:#0e151e;--line:#26364a;--text:#e8eef5;--muted:#8ea3b8;--cyan:#29c7c9;--green:#39d98a;--amber:#f5b942;--red:#ff6b6b}
 *{box-sizing:border-box}
@@ -1327,6 +1336,14 @@ refresh();
 loadSchedule();
 setInterval(refresh, 10000);
 setInterval(loadSchedule, 60000);
+
+if ('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js').then(function(reg){
+    console.log('SW registered', reg);
+  }).catch(function(err){
+    console.log('SW error', err);
+  });
+}
 </script>
 </body>
 </html>`;
@@ -1375,6 +1392,36 @@ export default {
     }
     if (url.pathname === "/favicon.ico") {
       return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/manifest.json") {
+      return new Response(JSON.stringify({
+        name: "WashCall Control",
+        short_name: "WashCall",
+        start_url: "/",
+        display: "standalone",
+        background_color: "#0a0f15",
+        theme_color: "#0a0f15",
+        description: "WashCall Device Reset Tool - Online GitHub Actions runner",
+        icons: [
+          { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/icon-512.png", sizes: "512x512", type: "image/png" }
+        ]
+      }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/sw.js") {
+      return new Response(`self.addEventListener('install', function(e){ e.waitUntil(self.skipWaiting()); });
+self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
+self.addEventListener('fetch', function(e){ e.respondWith(fetch(e.request)); });`, {
+        headers: { "Content-Type": "application/javascript" }
+      });
+    }
+    if (url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png") {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0a0f15"/><circle cx="256" cy="256" r="180" fill="#29c7c9"/><rect x="192" y="192" width="128" height="128" rx="12" fill="#041014"/></svg>';
+      return new Response(svg, {
+        headers: { "Content-Type": "image/svg+xml" }
+      });
     }
     return new Response("Not found", { status: 404 });
   },
