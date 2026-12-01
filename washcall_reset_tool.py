@@ -183,18 +183,18 @@ def as_bool(value) -> bool:
 # applied on top of saved values, so an existing config.json cannot keep the tool
 # slow after this update. Set fast_mode=false to use the saved values as-is.
 FAST_LIMITS = {
-    "delay_ms": 30,
-    "retry_delay_ms": 120,
-    "empty_wait_ms": 10000,
-    "element_wait_s": 6.0,
-    "login_wait_s": 12.0,
-    "page_load_timeout_s": 25.0,
-    "overlay_wait_s": 1.2,
-    "row_wait_s": 1.2,
-    "page_wait_s": 1.2,
-    "modal_wait_s": 4.0,
-    "confirm_wait_s": 3.0,
-    "dialog_close_wait_s": 0.8,
+    "delay_ms": 10,
+    "retry_delay_ms": 50,
+    "empty_wait_ms": 5000,
+    "element_wait_s": 3.0,
+    "login_wait_s": 5.0,
+    "page_load_timeout_s": 15.0,
+    "overlay_wait_s": 0.5,
+    "row_wait_s": 0.5,
+    "page_wait_s": 0.5,
+    "modal_wait_s": 2.0,
+    "confirm_wait_s": 1.5,
+    "dialog_close_wait_s": 0.5,
 }
 
 
