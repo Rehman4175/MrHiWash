@@ -527,7 +527,7 @@ function cleanLogLines(lines) {
     let line = String(lines[i])
       .replace(/\x1b\[[0-9;]*m/g, "")
       .replace(
-        /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?\s*(?:\[\d{2}:\d{2}:\d{2}\]\s*)?/,
+        /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?\s*(?:\[\d{2}:\d{2}:\d{2}\]\s*)?/,
         "[$1] "
       )
       .trim();
@@ -1045,7 +1045,7 @@ function renderInto(el, lines, key, lastKey){
   el.textContent = "";
   for (var i = 0; i < lines.length; i++){
     var raw = String(lines[i]);
-    var timed = raw.match(/^\\[(\\d{2}:\\d{2}:\\d{2})\\]\\s*(.*)$/);
+    var timed = raw.match(/^\\[(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})\\]\\s*(.*)$/);
     if (timed) appendTo(el, timed[2], logKind(timed[2]), timed[1]);
     else appendTo(el, raw, logKind(raw));
   }
@@ -1175,7 +1175,7 @@ async function refresh(){
     document.getElementById("runLine").textContent = "Started " + top.created_at + " · " + (active ? "Reset run active." : (activeCountRunId ? "Count job active; reset controls stay available." : "No reset run active."));
     document.getElementById("startBtn").disabled = active;
     document.getElementById("autoBtn").disabled = active;
-    document.getElementById("stopBtn").disabled = !(active || activeCountRunId);
+    document.getElementById("stopBtn").disabled = !((active || activeCountRunId) || data.dry_run === "false");
     if (key !== lastRunKey){
       lastRunKey = key;
       appendLog(label.toUpperCase() + " #" + top.id + " " + top.status + (top.conclusion ? " / " + top.conclusion : ""), top.conclusion === "success" ? "OK" : "INFO");
